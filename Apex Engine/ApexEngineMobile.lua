@@ -1,4 +1,4 @@
--- Project Apex | Mobile (V15.1 Optimized)
+-- Project Apex | Mobile (V16)
 -- Re-execution safe: destroys any prior instance before starting.
 local function safeService(name)
 	local ok, svc = pcall(function() return game:GetService(name) end)
@@ -2677,7 +2677,9 @@ do
 		if Flags.wesp_harv or Flags.wesp_ore then
 			local oreExact = {
 				["iron ore"] = "Iron Ore",
+				["ironore"] = "Iron Ore",
 				["nitrate ore"] = "Nitrate Ore",
+				["nitrateore"] = "Nitrate Ore",
 				["stone"] = "Stone",
 			}
 			local harvExact = {
@@ -2693,7 +2695,8 @@ do
 				local nameLower = obj.Name:lower()
 				local cleanName = oreExact[nameLower] or harvExact[nameLower] or obj.Name
 				local isOre = (oreExact[nameLower] ~= nil) or nameLower:find("ore") or nameLower:find("stone") or nameLower:find("metal") or nameLower:find("sulfur") or nameLower:find("nitrate")
-				local show = (isOre and Flags.wesp_ore) or (not isOre and Flags.wesp_harv)
+				local isHarv = (harvExact[nameLower] ~= nil) or nameLower:find("cactus") or nameLower:find("tree") or nameLower:find("pine")
+				local show = (isOre and Flags.wesp_ore) or (isHarv and Flags.wesp_harv)
 				if show then
 					local id = "h_" .. obj:GetDebugId()
 					drawn[id] = true
