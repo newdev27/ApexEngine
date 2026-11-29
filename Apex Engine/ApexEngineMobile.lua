@@ -726,34 +726,49 @@ local function makeQuickToggleButton(opts)
 		stroke.Color = on and T.Glow or T.Border
 	end
 
-	local dragging, dragStart, btnStart, moved = false, nil, nil, false
+	-- Fixed mobile touch/mouse toggle + drag handling:
+	-- Tracks active InputObject & InputState.End so tapping reliably toggles ON and OFF.
+	local activeInput = nil
+	local dragStart = nil
+	local btnStart = nil
+	local moved = false
+
 	btn.InputBegan:Connect(function(i)
 		if i.UserInputType == Enum.UserInputType.Touch or i.UserInputType == Enum.UserInputType.MouseButton1 then
-			dragging = true
+			if activeInput ~= nil then return end
+			activeInput = i
 			moved = false
 			dragStart = i.Position
 			btnStart = btn.Position
 			Tween(btn, 0.08, { Size = UDim2.fromOffset(sc(36), sc(34)) })
 		end
 	end)
+
 	track(UserInputService.InputChanged:Connect(function(i)
-		if not dragging then return end
-		if i.UserInputType == Enum.UserInputType.Touch or i.UserInputType == Enum.UserInputType.MouseMovement then
+		if not activeInput then return end
+		if i == activeInput or (activeInput.UserInputType == Enum.UserInputType.MouseButton1 and i.UserInputType == Enum.UserInputType.MouseMovement) then
 			local d = i.Position - dragStart
-			if d.Magnitude > sc(6) then moved = true end
-			btn.Position = UDim2.new(btnStart.X.Scale, btnStart.X.Offset + d.X, btnStart.Y.Scale, btnStart.Y.Offset + d.Y)
+			if d.Magnitude > sc(10) then
+				moved = true
+			end
+			if moved then
+				btn.Position = UDim2.new(btnStart.X.Scale, btnStart.X.Offset + d.X, btnStart.Y.Scale, btnStart.Y.Offset + d.Y)
+			end
 		end
 	end))
-	btn.InputEnded:Connect(function(i)
-		if i.UserInputType == Enum.UserInputType.Touch or i.UserInputType == Enum.UserInputType.MouseButton1 then
+
+	track(UserInputService.InputEnded:Connect(function(i)
+		if not activeInput then return end
+		if i == activeInput or (activeInput.UserInputType == Enum.UserInputType.MouseButton1 and i.UserInputType == Enum.UserInputType.MouseButton1) then
+			activeInput = nil
 			Tween(btn, 0.12, { Size = UDim2.fromOffset(sc(40), sc(38)) })
-			if dragging and not moved then
-				setFlag(opts.flag, not (Flags[opts.flag] == true))
+			if not moved then
+				local nextState = not (Flags[opts.flag] == true)
+				setFlag(opts.flag, nextState)
 				syncVisual()
 			end
-			dragging = false
 		end
-	end)
+	end))
 
 	syncVisual()
 	return { button = btn, sync = syncVisual }
@@ -788,35 +803,35 @@ Corner(sc(3), openBtn)
 New("UIStroke", { Color = T.Border, Thickness = 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = openBtn })
 
 do
-	local dragging, dragStart, btnStart, moved
+	local activeInput, dragStart, btnStart, moved
 	openBtn.InputBegan:Connect(function(i)
 		if i.UserInputType == Enum.UserInputType.Touch or i.UserInputType == Enum.UserInputType.MouseButton1 then
-			dragging = true
+			if activeInput ~= nil then return end
+			activeInput = i
 			moved = false
 			dragStart = i.Position
 			btnStart = openBtn.Position
 			Tween(openBtn, 0.10, { BackgroundColor3 = T.Glow })
-			i.Changed:Connect(function()
-				if i.UserInputState == Enum.UserInputState.End then
-					dragging = false
-				end
-			end)
 		end
 	end)
 	track(UserInputService.InputChanged:Connect(function(i)
-		if not dragging then return end
-		if i.UserInputType == Enum.UserInputType.Touch or i.UserInputType == Enum.UserInputType.MouseMovement then
+		if not activeInput then return end
+		if i == activeInput or (activeInput.UserInputType == Enum.UserInputType.MouseButton1 and i.UserInputType == Enum.UserInputType.MouseMovement) then
 			local d = i.Position - dragStart
-			if d.Magnitude > sc(6) then moved = true end
-			openBtn.Position = UDim2.new(btnStart.X.Scale, btnStart.X.Offset + d.X, btnStart.Y.Scale, btnStart.Y.Offset + d.Y)
+			if d.Magnitude > sc(10) then moved = true end
+			if moved then
+				openBtn.Position = UDim2.new(btnStart.X.Scale, btnStart.X.Offset + d.X, btnStart.Y.Scale, btnStart.Y.Offset + d.Y)
+			end
 		end
 	end))
-	openBtn.InputEnded:Connect(function(i)
-		if i.UserInputType == Enum.UserInputType.Touch or i.UserInputType == Enum.UserInputType.MouseButton1 then
+	track(UserInputService.InputEnded:Connect(function(i)
+		if not activeInput then return end
+		if i == activeInput or (activeInput.UserInputType == Enum.UserInputType.MouseButton1 and i.UserInputType == Enum.UserInputType.MouseButton1) then
+			activeInput = nil
 			Tween(openBtn, 0.15, { BackgroundColor3 = T.Accent })
 			if not moved and togglePanel then togglePanel() end
 		end
-	end)
+	end))
 end
 
 -- ══════════════════════════════════════════════════════════
@@ -1092,7 +1107,6 @@ local function makeRow(h)
 	})
 end
 
--- Fixed text alignment & spacing so label and value never overlap or misplace
 local function makeLabel(prefix, initial)
 	local row = makeRow(sc(18))
 	New("TextLabel", {
@@ -1781,7 +1795,7 @@ track(RunService.RenderStepped:Connect(function()
 end))
 
 -- ══════════════════════════════════════════════════════════
--- ESP
+-- ESP (Full 3D Character Bounding Box Projection for R6/R15/Custom)
 -- ══════════════════════════════════════════════════════════
 do
 	local espGui = New("ScreenGui", {
@@ -1793,21 +1807,56 @@ do
 	})
 	local _espData = {}
 
+	-- Projects all 8 corners of the character's full 3D bounding box
+	-- (or union of character BaseParts) so R6, R15, and custom rigs always get a perfect tight box.
 	local function getCharBounds(char)
 		local cam = workspace.CurrentCamera
 		if not cam then return nil end
-		local head = char:FindFirstChild("Head")
-		local root = char:FindFirstChild("HumanoidRootPart")
-		local lleg = char:FindFirstChild("Left Leg") or root
-		if not head or not root then return nil end
-		local topY = head.Position.Y + head.Size.Y * 0.5
-		local botY = (lleg or root).Position.Y - (lleg or root).Size.Y * 0.5
-		local spT, onT = cam:WorldToViewportPoint(Vector3.new(root.Position.X, topY, root.Position.Z))
-		local spB, onB = cam:WorldToViewportPoint(Vector3.new(root.Position.X, botY, root.Position.Z))
-		if (not onT and not onB) or (spT.Z <= 0 and spB.Z <= 0) then return nil end
-		local h = math.abs(spT.Y - spB.Y)
-		local cx = (spT.X + spB.X) * 0.5
-		return cx - h * 0.45, math.min(spT.Y, spB.Y), cx + h * 0.45, math.min(spT.Y, spB.Y) + h
+
+		local minX, minY = math.huge, math.huge
+		local maxX, maxY = -math.huge, -math.huge
+		local anyVisible = false
+
+		local function projectBox(cf, size)
+			local hx, hy, hz = size.X * 0.5, size.Y * 0.5, size.Z * 0.5
+			for sx = -1, 1, 2 do
+				for sy = -1, 1, 2 do
+					for sz = -1, 1, 2 do
+						local worldCorner = cf:PointToWorldSpace(Vector3.new(hx * sx, hy * sy, hz * sz))
+						local sp, on = cam:WorldToViewportPoint(worldCorner)
+						if sp.Z > 0 then
+							if on then anyVisible = true end
+							if sp.X < minX then minX = sp.X end
+							if sp.Y < minY then minY = sp.Y end
+							if sp.X > maxX then maxX = sp.X end
+							if sp.Y > maxY then maxY = sp.Y end
+						end
+					end
+				end
+			end
+		end
+
+		local partCount = 0
+		for _, obj in ipairs(char:GetChildren()) do
+			if obj:IsA("BasePart") and obj.Name ~= "HumanoidRootPart" and obj.Transparency < 1 then
+				projectBox(obj.CFrame, obj.Size)
+				partCount += 1
+			end
+		end
+
+		-- Fallback to Model:GetBoundingBox() if parts are transparent or non-standard
+		if partCount == 0 then
+			local ok, bbCF, bbSize = pcall(function() return char:GetBoundingBox() end)
+			if ok and bbCF and bbSize then
+				projectBox(bbCF, bbSize)
+			end
+		end
+
+		if not anyVisible or minX >= maxX or minY >= maxY or minX == math.huge then
+			return nil
+		end
+
+		return minX, minY, maxX, maxY
 	end
 
 	local _visCache = {}
@@ -1822,7 +1871,7 @@ do
 			local cam = workspace.CurrentCamera
 			if not cam then return false end
 			_visParams.FilterDescendantsInstances = { LocalPlayer.Character, char }
-			local torso = char:FindFirstChild("Torso") or root
+			local torso = char:FindFirstChild("Torso") or char:FindFirstChild("UpperTorso") or root
 			local hit = workspace:Raycast(cam.CFrame.Position, torso.Position - cam.CFrame.Position, _visParams)
 			_visCache[p] = (hit == nil)
 		end
@@ -1910,7 +1959,7 @@ do
 	end
 
 	local function drawBox(d, x1, y1, x2, y2, col)
-		local w, h = x2 - x1, y2 - y1
+		local w, h = math.max(2, x2 - x1), math.max(2, y2 - y1)
 		d.bf.Position = UDim2.fromOffset(x1, y1); d.bf.Size = UDim2.fromOffset(w, h); d.bf.Visible = true
 		d.bT.Position = UDim2.fromOffset(0, 0); d.bT.Size = UDim2.fromOffset(w, 1); d.bT.BackgroundColor3 = col
 		d.bB.Position = UDim2.fromOffset(0, h - 1); d.bB.Size = UDim2.fromOffset(w, 1); d.bB.BackgroundColor3 = col
@@ -1918,12 +1967,8 @@ do
 		d.bR.Position = UDim2.fromOffset(w - 1, 0); d.bR.Size = UDim2.fromOffset(1, h); d.bR.BackgroundColor3 = col
 	end
 
-	local _espTick = 0
-	track(RunService.Heartbeat:Connect(function(dt)
+	track(RunService.RenderStepped:Connect(function()
 		if _unloaded then return end
-		_espTick += dt
-		if _espTick < 0.05 then return end
-		_espTick = 0
 		local myChar = LocalPlayer.Character
 		local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
 		local maxDist = Flags.esp_maxdist or 1500
@@ -1944,18 +1989,12 @@ do
 			local char = p.Character
 			local hum = char and char:FindFirstChildOfClass("Humanoid")
 			local root = char and char:FindFirstChild("HumanoidRootPart")
-			local head = char and char:FindFirstChild("Head")
-			if not Flags.esp_enabled or not char or not hum or hum.Health <= 0 or not root or not head then
+			if not Flags.esp_enabled or not char or not hum or hum.Health <= 0 or not root then
 				hideESP(d)
 				continue
 			end
 			local dist = myRoot and (root.Position - myRoot.Position).Magnitude or 0
 			if dist > maxDist then
-				hideESP(d)
-				continue
-			end
-			local _, on = cam:WorldToViewportPoint(head.Position)
-			if not on then
 				hideESP(d)
 				continue
 			end
