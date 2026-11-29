@@ -125,7 +125,7 @@ local Flags = {
 	ab_fov_circle = true,
 	ab_smooth = 2,
 	ab_predict = true,
-	ab_maxdist = 300,
+	ab_maxdist = 2000,
 	esp_enabled = false,
 	esp_box = false,
 	esp_box_col = Color3.new(1, 1, 1),
@@ -153,6 +153,7 @@ local Flags = {
 	wesp_storage = false,
 	wesp_beds = false,
 	wesp_barricades = false,
+	wesp_flags = false,
 	wesp_other = false,
 	w_fullbright = false,
 	w_nofog = false,
@@ -705,10 +706,11 @@ local function makeQuickToggleButton(opts)
 		Size = UDim2.fromOffset(sc(40), sc(38)),
 		BackgroundColor3 = T.Off,
 		AutoButtonColor = false,
+		Active = true,
 		Font = Enum.Font.RobotoMono,
 		TextSize = sc(11),
 		TextColor3 = T.Text,
-		ZIndex = 20,
+		ZIndex = 50,
 		Parent = rootGui,
 	})
 	Corner(sc(3), btn)
@@ -726,18 +728,15 @@ local function makeQuickToggleButton(opts)
 		stroke.Color = on and T.Glow or T.Border
 	end
 
-	-- Fixed mobile touch/mouse toggle + drag handling:
-	-- Tracks active InputObject & InputState.End so tapping reliably toggles ON and OFF.
-	local activeInput = nil
+	local dragging = false
 	local dragStart = nil
 	local btnStart = nil
-	local moved = false
+	local didDrag = false
 
 	btn.InputBegan:Connect(function(i)
 		if i.UserInputType == Enum.UserInputType.Touch or i.UserInputType == Enum.UserInputType.MouseButton1 then
-			if activeInput ~= nil then return end
-			activeInput = i
-			moved = false
+			dragging = true
+			didDrag = false
 			dragStart = i.Position
 			btnStart = btn.Position
 			Tween(btn, 0.08, { Size = UDim2.fromOffset(sc(36), sc(34)) })
@@ -745,35 +744,44 @@ local function makeQuickToggleButton(opts)
 	end)
 
 	track(UserInputService.InputChanged:Connect(function(i)
-		if not activeInput then return end
-		if i == activeInput or (activeInput.UserInputType == Enum.UserInputType.MouseButton1 and i.UserInputType == Enum.UserInputType.MouseMovement) then
+		if not dragging or not dragStart or not btnStart then return end
+		if i.UserInputType == Enum.UserInputType.Touch or i.UserInputType == Enum.UserInputType.MouseMovement then
 			local d = i.Position - dragStart
-			if d.Magnitude > sc(10) then
-				moved = true
+			if d.Magnitude > sc(12) then
+				didDrag = true
 			end
-			if moved then
+			if didDrag then
 				btn.Position = UDim2.new(btnStart.X.Scale, btnStart.X.Offset + d.X, btnStart.Y.Scale, btnStart.Y.Offset + d.Y)
 			end
 		end
 	end))
 
 	track(UserInputService.InputEnded:Connect(function(i)
-		if not activeInput then return end
-		if i == activeInput or (activeInput.UserInputType == Enum.UserInputType.MouseButton1 and i.UserInputType == Enum.UserInputType.MouseButton1) then
-			activeInput = nil
-			Tween(btn, 0.12, { Size = UDim2.fromOffset(sc(40), sc(38)) })
-			if not moved then
-				local nextState = not (Flags[opts.flag] == true)
-				setFlag(opts.flag, nextState)
-				syncVisual()
+		if i.UserInputType == Enum.UserInputType.Touch or i.UserInputType == Enum.UserInputType.MouseButton1 then
+			if dragging then
+				dragging = false
+				Tween(btn, 0.12, { Size = UDim2.fromOffset(sc(40), sc(38)) })
+				local resetDrag = didDrag
+				task.delay(0.05, function()
+					if resetDrag then didDrag = false end
+				end)
 			end
 		end
 	end))
 
+	btn.Activated:Connect(function()
+		if didDrag then
+			didDrag = false
+			return
+		end
+		local nextState = not (Flags[opts.flag] == true)
+		setFlag(opts.flag, nextState)
+		syncVisual()
+	end)
+
 	syncVisual()
 	return { button = btn, sync = syncVisual }
 end
-
 local tbQuick  = makeQuickToggleButton({ text = "TB",  flag = "tb_enabled",  pos = UDim2.new(0, sc(10), 0.5, -sc(44)) })
 local abQuick  = makeQuickToggleButton({ text = "AB",  flag = "ab_enabled",  pos = UDim2.new(0, sc(10), 0.5, 0) })
 local espQuick = makeQuickToggleButton({ text = "ESP", flag = "esp_enabled", pos = UDim2.new(0, sc(10), 0.5, sc(44)) })
@@ -1464,6 +1472,7 @@ makeToggle("FOV Circle", "ab_fov_circle")
 makeSlider("FOV Size", "ab_fov", 20, 450, 0, "px")
 -- 0 = instant lock, 10 = slowest smooth tracking
 makeSlider("Smoothness", "ab_smooth", 0, 10, 1)
+makeSlider("Aim Distance", "ab_maxdist", 0, 2000, 0, "m")
 makeToggle("Triggerbot", "tb_enabled")
 makeToggle("Always Headshot", "always_headshot")
 makeToggle("Team Check", "tc_enabled")
@@ -1507,6 +1516,7 @@ makeToggle("Turrets", "wesp_turrets")
 makeToggle("Storage", "wesp_storage")
 makeToggle("Sleeping Bags", "wesp_beds")
 makeToggle("Barricades", "wesp_barricades")
+makeToggle("Flags", "wesp_flags")
 makeToggle("Other Deployables", "wesp_other")
 
 recCol = "Right"
@@ -1686,7 +1696,7 @@ local function getClosest(partName, fovPx, maxWorldDist)
 		local part = e.char:FindFirstChild(partName or "Head") or e.char:FindFirstChild("HumanoidRootPart")
 		if part then
 			local worldDist = (part.Position - myRoot.Position).Magnitude
-			if maxWorldDist and worldDist > maxWorldDist then continue end
+			if maxWorldDist ~= nil and worldDist > maxWorldDist then continue end
 			if fovPx and fovPx < math.huge then
 				local sd = screenDist(part.Position)
 				if sd > fovPx then continue end
@@ -1728,7 +1738,9 @@ track(RunService.Heartbeat:Connect(function()
 		local origin = typeof(args[1]) == "Vector3" and args[1] or (cam and cam.CFrame.Position or Vector3.zero)
 
 		if Flags.always_headshot then
-			local target = getClosest("Head", math.huge, Flags.ab_maxdist or 300)
+			local maxD = tonumber(Flags.ab_maxdist)
+			if maxD == nil then maxD = 2000 end
+			local target = getClosest("Head", math.huge, maxD)
 			if target then
 				local head = target.char:FindFirstChild("Head")
 				if head then
@@ -1769,7 +1781,9 @@ track(RunService.RenderStepped:Connect(function()
 	local aimActive = Flags.ab_enabled or Flags._fire_held
 	if not aimActive then return end
 	local partName = Flags.ab_part or "Head"
-	local target = getClosest(partName, Flags.ab_fov or 120, Flags.ab_maxdist or 300)
+	local maxD = tonumber(Flags.ab_maxdist)
+	if maxD == nil then maxD = 2000 end
+	local target = getClosest(partName, Flags.ab_fov or 120, maxD)
 	if not target then return end
 	local part = getR6Part(target.char, partName)
 	if not part then return end
@@ -2177,14 +2191,30 @@ do
 		end
 
 		if Flags.wesp_harv or Flags.wesp_ore then
+			local oreExact = {
+				["iron ore"] = "Iron Ore",
+				["nitrate ore"] = "Nitrate Ore",
+				["stone"] = "Stone",
+			}
+			local harvExact = {
+				["cactus1"] = "Cactus1",
+				["cactus2"] = "Cactus2",
+				["cactus3"] = "Cactus3",
+				["pine1"] = "Pine1",
+				["pine2"] = "Pine2",
+				["tree1"] = "Tree1",
+				["tree2"] = "Tree2",
+			}
 			scanFolder("SpawnedHarvestables", function(obj, pos)
-				local isOre = obj.Name:find("Ore") or obj.Name == "Stone"
+				local nameLower = obj.Name:lower()
+				local cleanName = oreExact[nameLower] or harvExact[nameLower] or obj.Name
+				local isOre = (oreExact[nameLower] ~= nil) or nameLower:find("ore") or nameLower:find("stone") or nameLower:find("metal") or nameLower:find("sulfur") or nameLower:find("nitrate")
 				local show = (isOre and Flags.wesp_ore) or (not isOre and Flags.wesp_harv)
 				if show then
 					local id = "h_" .. obj:GetDebugId()
 					drawn[id] = true
 					local dist = myRoot and math.floor((pos - myRoot.Position).Magnitude) or 0
-					placeL(id, pos, obj.Name .. " [" .. dist .. "m]", isOre and Color3.fromRGB(250, 204, 21) or Color3.fromRGB(100, 220, 100))
+					placeL(id, pos, cleanName .. " [" .. dist .. "m]", isOre and Color3.fromRGB(250, 204, 21) or Color3.fromRGB(100, 220, 100))
 				end
 			end)
 		end
@@ -2216,34 +2246,44 @@ do
 					local dist = myRoot and math.floor((pos - myRoot.Position).Magnitude) or 0
 					placeL(id, pos, "ROCKET [" .. dist .. "m]", Color3.fromRGB(255, 150, 40))
 				end)
-			end
+			end)
 		end
 
-		local anyDep = Flags.wesp_turrets or Flags.wesp_storage or Flags.wesp_beds or Flags.wesp_barricades or Flags.wesp_other
+		local storageNames = {
+			LargeBox = true,
+			SmallBox = true,
+			ModularContainer = true,
+			Storage = true,
+		}
+		local anyDep = Flags.wesp_turrets or Flags.wesp_storage or Flags.wesp_beds or Flags.wesp_barricades or Flags.wesp_flags or Flags.wesp_other
 		if anyDep then
 			scanFolder("PlacedDeployables", function(obj, pos)
 				local kind = obj.Name
-				local col, show
+				local kindLower = kind:lower()
+				local col, show, labelText = nil, false, kind
+
 				if kind == "Turret" and Flags.wesp_turrets then
-					col = Color3.fromRGB(244, 63, 94); show = true
-				elseif kind == "Storage" and Flags.wesp_storage then
-					col = Color3.fromRGB(245, 158, 11); show = true
-				elseif kind == "Bed" and Flags.wesp_beds then
-					col = Color3.fromRGB(99, 102, 241); show = true
-				elseif kind == "Barricade" and Flags.wesp_barricades then
-					col = Color3.fromRGB(168, 85, 247); show = true
+					col = Color3.fromRGB(244, 63, 94); show = true; labelText = "Turret"
+				elseif storageNames[kind] and Flags.wesp_storage then
+					col = Color3.fromRGB(245, 158, 11); show = true; labelText = kind
+				elseif (kind == "RespawnPad" or kind == "Bed") and Flags.wesp_beds then
+					col = Color3.fromRGB(99, 102, 241); show = true; labelText = kind
+				elseif (kind == "Flag" or kind:find("Flag") or kindLower:find("flag")) and Flags.wesp_flags then
+					col = Color3.fromRGB(56, 189, 248); show = true; labelText = kind
+				elseif kindLower:find("barricade") and Flags.wesp_barricades then
+					col = Color3.fromRGB(168, 85, 247); show = true; labelText = kind
 				elseif Flags.wesp_other then
-					col = Color3.fromRGB(180, 180, 180); show = true
+					col = Color3.fromRGB(180, 180, 180); show = true; labelText = kind
 				end
+
 				if show then
 					local id = "d_" .. obj:GetDebugId()
 					drawn[id] = true
 					local dist = myRoot and math.floor((pos - myRoot.Position).Magnitude) or 0
-					placeL(id, pos, kind .. " [" .. dist .. "m]", col)
+					placeL(id, pos, labelText .. " [" .. dist .. "m]", col)
 				end
 			end)
 		end
-
 		for id in pairs(_wl) do
 			if not drawn[id] then hideL(id) end
 		end
@@ -2532,44 +2572,99 @@ end
 -- NO LEAVES & NO GRASS
 -- ══════════════════════════════════════════════════════════
 local _hiddenLeaves = {}
+local _hiddenLeafMap = {}
 local function restoreLeaves()
 	for _, entry in ipairs(_hiddenLeaves) do
-		pcall(function() entry[1].Parent = entry[2] end)
+		pcall(function()
+			if entry[1] and entry[2] then
+				entry[1].Parent = entry[2]
+			end
+		end)
 	end
 	table.clear(_hiddenLeaves)
+	table.clear(_hiddenLeafMap)
 end
+
+local _hiddenGrass = {}
+local _hiddenGrassMap = {}
+local _origTerrainDeco = nil
+local function restoreGrass()
+	for _, entry in ipairs(_hiddenGrass) do
+		pcall(function()
+			if entry[1] and entry[2] then
+				entry[1].Parent = entry[2]
+			end
+		end)
+	end
+	table.clear(_hiddenGrass)
+	table.clear(_hiddenGrassMap)
+	local terrain = workspace:FindFirstChildOfClass("Terrain")
+	if terrain then
+		terrain.Decoration = (_origTerrainDeco ~= nil) and _origTerrainDeco or true
+	end
+end
+
 do
-	local _noTreesConn = nil
+	local _descAddedConn = nil
 	local _prevNoTrees = false
 
-	local function hideLeaves(obj)
-		local leaves = obj:FindFirstChild("Leaves")
-		if leaves and leaves.Parent then
-			_hiddenLeaves[#_hiddenLeaves + 1] = { leaves, leaves.Parent }
-			leaves.Parent = nil
+	local function isLeafInstance(inst)
+		if not inst or not inst.Parent then return false end
+		local n = inst.Name:lower()
+		return n == "leaves" or n == "leaf" or n:find("foliage") or n:find("canopy")
+	end
+
+	local function hideLeafObj(leafObj)
+		if not leafObj or not leafObj.Parent or _hiddenLeafMap[leafObj] then return end
+		local origParent = leafObj.Parent
+		_hiddenLeafMap[leafObj] = true
+		_hiddenLeaves[#_hiddenLeaves + 1] = { leafObj, origParent }
+		pcall(function() leafObj.Parent = nil end)
+	end
+
+	local function scanAndHideLeaves()
+		local sh = workspace:FindFirstChild("SpawnedHarvestables")
+		if sh then
+			for _, d in ipairs(sh:GetDescendants()) do
+				if isLeafInstance(d) then
+					hideLeafObj(d)
+				end
+			end
+		end
+		for _, d in ipairs(workspace:GetDescendants()) do
+			if d.Name:lower() == "leaves" then
+				hideLeafObj(d)
+			end
 		end
 	end
 
-	local function applyNoTrees(on)
+	local function ensureLeafWatcher(on)
 		if on then
-			local sh = workspace:FindFirstChild("SpawnedHarvestables")
-			if sh then
-				for _, v in ipairs(sh:GetChildren()) do
-					local leaves = v:FindFirstChild("Leaves")
-					if leaves then hideLeaves(v) end
-				end
-				if not _noTreesConn then
-					_noTreesConn = sh.ChildAdded:Connect(function(v)
-						if _unloaded or not Flags.w_notrees then return end
+			scanAndHideLeaves()
+			if not _descAddedConn then
+				_descAddedConn = workspace.DescendantAdded:Connect(function(d)
+					if _unloaded or not Flags.w_notrees then return end
+					if isLeafInstance(d) then
 						task.defer(function()
-							local leaves = v:FindFirstChild("Leaves")
-							if leaves then hideLeaves(v) end
+							if not _unloaded and Flags.w_notrees then
+								hideLeafObj(d)
+							end
 						end)
-					end)
-				end
+					elseif d:IsA("Model") or d:IsA("Folder") or d:IsA("BasePart") then
+						task.defer(function()
+							if not _unloaded and Flags.w_notrees then
+								for _, sub in ipairs(d:GetDescendants()) do
+									if isLeafInstance(sub) then
+										hideLeafObj(sub)
+									end
+								end
+							end
+						end)
+					end
+				end)
 			end
 		else
-			if _noTreesConn then _noTreesConn:Disconnect(); _noTreesConn = nil end
+			if _descAddedConn then _descAddedConn:Disconnect(); _descAddedConn = nil end
 			restoreLeaves()
 		end
 	end
@@ -2577,31 +2672,86 @@ do
 	local _ntTick = 0
 	track(RunService.Heartbeat:Connect(function(dt)
 		if _unloaded then return end
-		_ntTick += dt
-		if _ntTick < 0.5 then return end
-		_ntTick = 0
 		local cur = (Flags.w_notrees == true)
 		if cur ~= _prevNoTrees then
 			_prevNoTrees = cur
-			applyNoTrees(cur)
+			ensureLeafWatcher(cur)
 		end
+		if not cur then return end
+		_ntTick += dt
+		if _ntTick < 0.25 then return end
+		_ntTick = 0
+		scanAndHideLeaves()
 	end))
 
 	local _prevGrass = false
-	track(RunService.Heartbeat:Connect(function()
+	local _grassTick = 0
+
+	local function isGrassPart(inst)
+		if not inst or not inst:IsA("BasePart") or not inst.Parent then return false end
+		if inst:FindFirstAncestorOfClass("Model") and inst:FindFirstAncestorOfClass("Model"):FindFirstChildOfClass("Humanoid") then
+			return false
+		end
+		local n = inst.Name:lower()
+		if n == "grass" or n:find("grassblade") or n:find("grass_blade") or n:find("tuft") or n:find("foliage_grass") then
+			return true
+		end
+		if inst.Material == Enum.Material.Grass and inst.Size.Y <= 4 and inst.Size.X <= 6 and inst.Size.Z <= 6 then
+			return true
+		end
+		return false
+	end
+
+	local function hideGrassPart(part)
+		if not part or not part.Parent or _hiddenGrassMap[part] then return end
+		local origParent = part.Parent
+		_hiddenGrassMap[part] = true
+		_hiddenGrass[#_hiddenGrass + 1] = { part, origParent }
+		pcall(function() part.Parent = nil end)
+	end
+
+	local function applyNoGrass(on)
+		local terrain = workspace:FindFirstChildOfClass("Terrain")
+		if on then
+			if terrain then
+				if _origTerrainDeco == nil then
+					_origTerrainDeco = terrain.Decoration
+				end
+				terrain.Decoration = false
+			end
+			for _, d in ipairs(workspace:GetDescendants()) do
+				if isGrassPart(d) then
+					hideGrassPart(d)
+				end
+			end
+		else
+			restoreGrass()
+			_origTerrainDeco = nil
+		end
+	end
+
+	track(RunService.Heartbeat:Connect(function(dt)
 		if _unloaded then return end
 		local cur = (Flags.w_nograss == true)
-		if cur then
-			local terrain = workspace:FindFirstChildOfClass("Terrain")
-			if terrain then terrain.Decoration = false end
-		elseif _prevGrass then
-			local terrain = workspace:FindFirstChildOfClass("Terrain")
-			if terrain then terrain.Decoration = true end
+		if cur ~= _prevGrass then
+			_prevGrass = cur
+			applyNoGrass(cur)
 		end
-		_prevGrass = cur
+		if not cur then return end
+		local terrain = workspace:FindFirstChildOfClass("Terrain")
+		if terrain and terrain.Decoration ~= false then
+			terrain.Decoration = false
+		end
+		_grassTick += dt
+		if _grassTick < 0.25 then return end
+		_grassTick = 0
+		for _, d in ipairs(workspace:GetDescendants()) do
+			if isGrassPart(d) then
+				hideGrassPart(d)
+			end
+		end
 	end))
 end
-
 -- ══════════════════════════════════════════════════════════
 -- FREE CAM (Mobile two-finger touch: left=move, right=look)
 -- ══════════════════════════════════════════════════════════
@@ -2743,6 +2893,7 @@ getgenv().ApexMobileUnload = function()
 
 	removeXray()
 	restoreLeaves()
+	restoreGrass()
 
 	pcall(function()
 		local terrain = workspace:FindFirstChildOfClass("Terrain")
