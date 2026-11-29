@@ -962,6 +962,18 @@ local CombatPage = CombatTab:AddSubtab("Main")
 
 -- Left: Aim Assistance
 local aimG = CombatPage:AddGroup("Aim Assistance", Icons.crosshairs, "Left", 320)
+aimG:AddCheckbox({ Name="Silent Aim",    Default=false, Flag="sa_enabled" })
+aimG:AddKeybind({  Name="SA Hold Key",   Default=nil,   Flag="sa_key" })
+aimG:AddDropdown({ Name="Aim Part", Items={"Head","Torso","Left Arm","Right Arm","Left Leg","Right Leg"}, Default="Head", Flag="sa_part" })
+aimG:AddSlider({   Name="FOV",           Min=10,Max=500,Default=80,Suffix="px",Flag="sa_fov" })
+aimG:AddSlider({   Name="Max Distance",  Min=50,Max=2000,Default=1000,Suffix="m",Flag="sa_maxdist" })
+aimG:AddSlider({   Name="Bullet Speed",  Min=100,Max=5000,Default=2000,Suffix="s/s",Flag="sa_bulletspeed" })
+aimG:AddSlider({   Name="Hitchance",     Min=1, Max=100, Default=100, Suffix="%", Flag="sa_hitchance" })
+aimG:AddSeparator()
+aimG:AddCheckbox({ Name="Triggerbot",    Default=false, Flag="tb_enabled" })
+aimG:AddKeybind({  Name="Triggerbot Key",Default=Enum.KeyCode.CapsLock, Flag="tb_key" })
+aimG:AddSlider({   Name="Trigger FOV",  Min=1, Max=60, Default=15, Suffix="px", Flag="tb_fov" })
+aimG:AddSlider({   Name="Reaction Delay",Min=0,Max=500,Default=50,Suffix="ms",Flag="tb_delay" })
 
 -- Left: Aimbot
 local abG = CombatPage:AddGroup("Aimbot", Icons.mouse, "Left", 340)
@@ -972,10 +984,13 @@ abG:AddSlider({   Name="FOV",           Min=10,Max=500,Default=80,Suffix="px",Fl
 abG:AddSlider({   Name="Max Distance",  Min=50,Max=2000,Default=1000,Suffix="m",Flag="ab_maxdist" })
 abG:AddCheckbox({ Name="Prediction",    Default=true,  Flag="ab_predict" })
 abG:AddSlider({   Name="Smoothness",    Min=1, Max=50, Default=10, Flag="ab_smooth" })
-
+abG:AddSeparator()
+abG:AddCheckbox({ Name="Camlock",       Default=false, Flag="ab_camlock" })
+abG:AddKeybind({  Name="Camlock Key",   Default=Enum.KeyCode.F, Flag="ab_camlock_key" })
+abG:AddSlider({   Name="Camlock Smooth",Min=1,Max=50,Default=10,Flag="ab_camlock_smooth" })
 
 -- Right: Misc Combat
-local miscG = CombatPage:AddGroup("Misc", Icons.feather, "Right", 560)
+local miscG = CombatPage:AddGroup("Misc", Icons.feather, "Right", 440)
 miscG:AddCheckbox({ Name="No Recoil",      Default=false, Flag="no_recoil" })
 miscG:AddCheckbox({ Name="No Spread",       Default=false, Flag="no_spread" })
 miscG:AddSeparator()
@@ -985,15 +1000,18 @@ miscG:AddSeparator()
 miscG:AddCheckbox({ Name="Always Headshot", Default=false, Flag="always_headshot" })
 miscG:AddCheckbox({ Name="Instant Bullet",  Default=false, Flag="instant_bullet" })
 miscG:AddSeparator()
+miscG:AddCheckbox({ Name="Bullet Tracers",  Default=false, Flag="bullet_tracers" })
+miscG:AddColorPicker({ Name="Tracer Color", Default=Color3.fromRGB(255,80,80), Flag="tracer_col" })
+miscG:AddSeparator()
 miscG:AddCheckbox({ Name="Fire Rate Changer", Default=false, Flag="fr_enabled" })
 miscG:AddSlider({   Name="Fire Rate",        Min=250, Max=1500, Default=600, Suffix=" RPM", Flag="fr_rpm" })
-miscG:AddSeparator()
-miscG:AddCheckbox({ Name="Triggerbot",      Default=false, Flag="tb_enabled" })
-miscG:AddKeybind({  Name="Triggerbot Key",  Default=Enum.KeyCode.CapsLock, Flag="tb_key" })
-miscG:AddSlider({   Name="Trigger FOV",     Min=1, Max=60, Default=15, Suffix="px", Flag="tb_fov" })
-miscG:AddSlider({   Name="Reaction Delay",  Min=0, Max=500, Default=50, Suffix="ms", Flag="tb_delay" })
-miscG:AddSlider({   Name="TB Max Distance", Min=50, Max=2000, Default=850, Suffix="m", Flag="tb_maxdist" })
 
+-- Right: Snapline
+local snapG = CombatPage:AddGroup("Snapline", Icons.dagger, "Right", 220)
+snapG:AddCheckbox({ Name="Enabled",       Default=false, Flag="snap_enabled" })
+snapG:AddColorPicker({ Name="Color",       Default=Color3.fromRGB(255,200,0), Flag="snap_col" })
+snapG:AddDropdown({ Name="Origin",        Items={"Bottom","Center"}, Default="Bottom", Flag="snap_origin" })
+snapG:AddSlider({   Name="Thickness",     Min=1,Max=5,Default=1,Flag="snap_thick" })
 
 
 -- ============================================================
@@ -1022,6 +1040,10 @@ tcG:AddCheckbox({ Name="Team Check", Default=true, Flag="tc_enabled" })
 tcG:AddLabel("Skip clan teammates in all features")
 
 local espR = VisualPage:AddGroup("Extra", Icons.ghost, "Right", 340)
+espR:AddCheckbox({ Name="Tracers",        Default=false, Flag="esp_tracer" })
+espR:AddColorPicker({ Name="Tracer Color",Default=Color3.fromRGB(0,180,255),   Flag="esp_tracer_col" })
+espR:AddDropdown({ Name="Tracer Origin",  Items={"Bottom","Center","Mouse"},   Default="Bottom", Flag="esp_tracer_origin" })
+espR:AddSeparator()
 espR:AddCheckbox({ Name="Highlight",      Default=false, Flag="esp_chams" })
 espR:AddColorPicker({ Name="Fill Color",  Default=Color3.fromRGB(255,60,90),   Flag="esp_fill_col" })
 espR:AddSlider({   Name="Fill Opacity",   Min=0,Max=100,Default=50,Suffix="%", Flag="esp_fill_opacity" })
@@ -1224,320 +1246,6 @@ cfgRight:AddButton({ Name="Unload Script", Callback=function()
     end)
     getgenv().apexengine_loaded = nil
 end })
-
--- ============================================================
--- KEYBIND LIST (bottom-left HUD)
--- ============================================================
-do
-    local kbGui = Instance.new("ScreenGui")
-    kbGui.Name = "ApexKeybinds"
-    kbGui.ResetOnSpawn = false
-    kbGui.ZIndexBehavior = Enum.ZIndexBehavior.Global
-    kbGui.IgnoreGuiInset = true
-    kbGui.Parent = GetParentGui()
-
-    local kbFrame = New("Frame", {
-        AnchorPoint = Vector2.new(0, 1),
-        Position    = UDim2.new(0, 8, 1, -8),
-        Size        = UDim2.fromOffset(160, 20),  -- auto-grows upward via list
-        BackgroundColor3 = Color3.fromRGB(4, 4, 6),
-        BackgroundTransparency = 0.35,
-        BorderSizePixel = 0,
-        Parent = kbGui,
-    }, { Corner(6), Stroke(Color3.fromRGB(80,80,90), 0.55) })
-
-    -- Title bar
-    local kbTitle = New("Frame", {
-        Size = UDim2.new(1, 0, 0, 20),
-        BackgroundColor3 = Color3.fromRGB(8, 8, 12),
-        BackgroundTransparency = 0.2,
-        BorderSizePixel = 0,
-        Parent = kbFrame,
-    }, { Corner(6) })
-    -- bottom fill to square off the title bar bottom corners
-    New("Frame", { Size=UDim2.new(1,0,0,6), Position=UDim2.new(0,0,1,-6),
-        BackgroundColor3=Color3.fromRGB(8,8,12), BackgroundTransparency=0.2,
-        BorderSizePixel=0, Parent=kbTitle })
-    New("Frame", { BackgroundColor3=Color3.fromRGB(80,80,90), BackgroundTransparency=0.55,
-        BorderSizePixel=0, Size=UDim2.new(1,0,0,1), Position=UDim2.new(0,0,1,-1), Parent=kbTitle })
-    Label({ Text="Keybinds", Font=Theme.FontBold, TextSize=11,
-        TextColor3=Color3.fromRGB(160,160,170), TextXAlignment=Enum.TextXAlignment.Center,
-        Size=UDim2.fromScale(1,1), Parent=kbTitle })
-
-    -- Scrollable list below title
-    local kbList = New("Frame", {
-        Position = UDim2.fromOffset(0, 20),
-        Size = UDim2.new(1, 0, 1, -20),
-        BackgroundTransparency = 1,
-        BorderSizePixel = 0,
-        AutomaticSize = Enum.AutomaticSize.Y,
-        Parent = kbFrame,
-    }, {
-        New("UIListLayout", { Padding=UDim.new(0,0), SortOrder=Enum.SortOrder.LayoutOrder }),
-        New("UIPadding", { PaddingTop=UDim.new(0,4), PaddingBottom=UDim.new(0,4),
-            PaddingLeft=UDim.new(0,6), PaddingRight=UDim.new(0,6) }),
-    })
-
-    -- kbFrame height = title + list content; anchor bottom-left so it grows upward
-    kbFrame.AutomaticSize = Enum.AutomaticSize.Y
-
-    -- Each entry: { flag, label, keyFlag (optional) }
-    -- keyFlag = nil means the key is fixed/display-only
-    local KB_ENTRIES = {
-        { flag="ab_enabled",         label="Aimbot",        keyFlag="ab_key" },
-        { flag="tb_enabled",         label="Triggerbot",    keyFlag="tb_key" },
-        { flag="esp_enabled",        label="ESP",           keyFlag=nil },
-        { flag="no_recoil",          label="No Recoil",     keyFlag=nil },
-        { flag="no_spread",          label="No Spread",     keyFlag=nil },
-        { flag="rapid_fire",         label="Rapid Fire",    keyFlag=nil },
-        { flag="always_headshot",    label="Always HS",     keyFlag=nil },
-        { flag="instant_bullet",     label="Instant Bullet",keyFlag=nil },
-        { flag="fr_enabled",         label="Fire Rate",     keyFlag=nil },
-        { flag="m_fly",              label="Fly",           keyFlag=nil },
-        { flag="m_noclip",           label="No Clip",       keyFlag=nil },
-        { flag="m_freecam",          label="Free Cam",      keyFlag="m_freecam_key" },
-        { flag="m_xray",             label="X-Ray",         keyFlag=nil },
-        { flag="m_omnisprint",       label="Omni Sprint",   keyFlag=nil },
-        { flag="crosshair_enabled",  label="Crosshair",     keyFlag=nil },
-        { flag="esp_chams",          label="Highlight",     keyFlag=nil },
-        { flag="w_fullbright",       label="Full Bright",   keyFlag=nil },
-        { flag="w_nofog",            label="No Fog",        keyFlag=nil },
-        { flag="w_notrees",          label="No Leaves",     keyFlag=nil },
-    }
-
-    -- Build row frames (hidden by default, shown when flag is true)
-    local _kbRows = {}
-    for i, entry in ipairs(KB_ENTRIES) do
-        local row = New("Frame", {
-            Size = UDim2.new(1, 0, 0, 16),
-            BackgroundTransparency = 1,
-            BorderSizePixel = 0,
-            LayoutOrder = i,
-            Visible = false,
-            Parent = kbList,
-        })
-        -- colored dot
-        local dot = New("Frame", {
-            Size = UDim2.fromOffset(5, 5),
-            Position = UDim2.fromOffset(0, 5),
-            BackgroundColor3 = Color3.fromRGB(100, 100, 110),
-            BorderSizePixel = 0,
-            Parent = row,
-        }, { Corner(3) })
-        -- feature name
-        local nameLbl = New("TextLabel", {
-            BackgroundTransparency = 1,
-            Position = UDim2.fromOffset(10, 0),
-            Size = UDim2.new(1, -50, 1, 0),
-            Font = Theme.Font,
-            FontFace = Theme.Font,
-            TextSize = 11,
-            TextColor3 = Color3.fromRGB(120, 120, 130),
-            TextXAlignment = Enum.TextXAlignment.Left,
-            Text = entry.label,
-            Parent = row,
-        })
-        -- key badge
-        local keyLbl = New("TextLabel", {
-            BackgroundTransparency = 1,
-            AnchorPoint = Vector2.new(1, 0.5),
-            Position = UDim2.new(1, 0, 0.5, 0),
-            Size = UDim2.fromOffset(44, 14),
-            Font = Theme.Font,
-            FontFace = Theme.Font,
-            TextSize = 10,
-            TextColor3 = Color3.fromRGB(100, 100, 110),
-            TextXAlignment = Enum.TextXAlignment.Right,
-            Text = "",
-            Parent = row,
-        })
-        _kbRows[i] = { row=row, dot=dot, nameLbl=nameLbl, keyLbl=keyLbl, entry=entry }
-    end
-
-    local function keyShortName(k)
-        if not k then return "" end
-        if k == Enum.UserInputType.MouseButton2 then return "RMB" end
-        if k == Enum.UserInputType.MouseButton1 then return "LMB" end
-        if k == Enum.UserInputType.MouseButton3 then return "MMB" end
-        local n = k.Name
-        -- shorten common names
-        if n:sub(1,7)=="LeftAlt" then return "LAlt" end
-        if n:sub(1,8)=="RightAlt" then return "RAlt" end
-        if n:sub(1,9)=="CapsLock" then return "Caps" end
-        if #n > 6 then return n:sub(1,6) end
-        return n
-    end
-
-    local COL_ACTIVE   = Color3.fromRGB(220, 220, 230)
-    local COL_INACTIVE = Color3.fromRGB(100, 100, 110)
-    local COL_DOT_ON   = Color3.fromRGB(100, 200, 120)
-    local COL_DOT_OFF  = Color3.fromRGB(80, 80, 90)
-
-    trackConnection(RunService.Heartbeat:Connect(function()
-        local flags = ApexEngine.Flags
-        local anyActive = false
-        for _, r in ipairs(_kbRows) do
-            local active = flags[r.entry.flag] == true
-            r.row.Visible = true  -- always show all rows
-            if active then
-                anyActive = true
-                r.dot.BackgroundColor3 = COL_DOT_ON
-                r.nameLbl.TextColor3   = COL_ACTIVE
-                r.keyLbl.TextColor3    = COL_ACTIVE
-            else
-                r.dot.BackgroundColor3 = COL_DOT_OFF
-                r.nameLbl.TextColor3   = COL_INACTIVE
-                r.keyLbl.TextColor3    = COL_INACTIVE
-            end
-            -- update key label
-            if r.entry.keyFlag then
-                r.keyLbl.Text = keyShortName(flags[r.entry.keyFlag])
-            end
-        end
-        -- panel glow when any feature active
-        local stroke = kbFrame:FindFirstChildWhichIsA("UIStroke")
-        if stroke then
-            if anyActive then
-                Tween(stroke, 0.3, { Color=Color3.fromRGB(200,200,215), Transparency=0.15 })
-            else
-                Tween(stroke, 0.3, { Color=Color3.fromRGB(80,80,90), Transparency=0.55 })
-            end
-        end
-    end))
-end
-
--- ============================================================
--- NOTICE POPUPS (top-right, toggle-only features)
--- ============================================================
-do
-    local noticeGui = Instance.new("ScreenGui")
-    noticeGui.Name = "ApexNotices"
-    noticeGui.ResetOnSpawn = false
-    noticeGui.ZIndexBehavior = Enum.ZIndexBehavior.Global
-    noticeGui.IgnoreGuiInset = true
-    noticeGui.Parent = GetParentGui()
-
-    local noticeStack = New("Frame", {
-        AnchorPoint = Vector2.new(1, 0),
-        Position    = UDim2.new(1, -8, 0, 8),
-        Size        = UDim2.fromOffset(180, 0),
-        BackgroundTransparency = 1,
-        BorderSizePixel = 0,
-        AutomaticSize = Enum.AutomaticSize.Y,
-        Parent = noticeGui,
-    }, { New("UIListLayout", { Padding=UDim.new(0,4), SortOrder=Enum.SortOrder.LayoutOrder,
-        HorizontalAlignment=Enum.HorizontalAlignment.Right }) })
-
-    -- Features that fire a notice on toggle (not hold-to-use)
-    -- { flag, label, onText, offText }
-    local NOTICE_FLAGS = {
-        { flag="ab_enabled",        label="Aimbot" },
-        { flag="tb_enabled",        label="Triggerbot" },
-        { flag="esp_enabled",       label="ESP" },
-        { flag="no_recoil",         label="No Recoil" },
-        { flag="no_spread",         label="No Spread" },
-        { flag="rapid_fire",        label="Rapid Fire" },
-        { flag="always_headshot",   label="Always Headshot" },
-        { flag="instant_bullet",    label="Instant Bullet" },
-        { flag="fr_enabled",        label="Fire Rate Changer" },
-        { flag="m_fly",             label="Fly" },
-        { flag="m_noclip",          label="No Clip" },
-        { flag="m_xray",            label="X-Ray" },
-        { flag="m_omnisprint",      label="Omni Sprint" },
-        { flag="crosshair_enabled", label="Crosshair" },
-        { flag="esp_chams",         label="Highlight" },
-        { flag="w_fullbright",      label="Full Bright" },
-        { flag="w_nofog",           label="No Fog" },
-        { flag="w_noshadows",       label="No Shadows" },
-        { flag="w_notrees",         label="No Leaves" },
-        { flag="w_nograss",         label="No Grass" },
-        { flag="w_bloom",           label="Bloom" },
-        { flag="w_fovchanger",      label="FOV Changer" },
-        { flag="w_forcetime",       label="Force Time" },
-        { flag="w_ambient",         label="Custom Ambient" },
-        { flag="m_spectate",        label="Spectate" },
-        { flag="tc_enabled",        label="Team Check" },
-    }
-
-    local _noticePrev = {}
-    local _noticeOrder = 0
-
-    local function spawnNotice(text, isOn)
-        _noticeOrder += 1
-        local col = isOn and Color3.fromRGB(80,220,120) or Color3.fromRGB(220,80,80)
-        local card = New("CanvasGroup", {
-            Size = UDim2.fromOffset(180, 28),
-            BackgroundColor3 = Color3.fromRGB(6, 6, 9),
-            BackgroundTransparency = 0,
-            GroupTransparency = 1,
-            BorderSizePixel = 0,
-            LayoutOrder = _noticeOrder,
-            Parent = noticeStack,
-        }, { Corner(6), Stroke(col, 0.35) })
-        -- colored left bar
-        New("Frame", {
-            Size = UDim2.fromOffset(3, 18),
-            Position = UDim2.fromOffset(6, 5),
-            BackgroundColor3 = col,
-            BorderSizePixel = 0,
-            Parent = card,
-        }, { Corner(2) })
-        -- status dot
-        New("Frame", {
-            Size = UDim2.fromOffset(6, 6),
-            Position = UDim2.fromOffset(14, 11),
-            BackgroundColor3 = col,
-            BorderSizePixel = 0,
-            Parent = card,
-        }, { Corner(3) })
-        New("TextLabel", {
-            BackgroundTransparency = 1,
-            Position = UDim2.fromOffset(25, 0),
-            Size = UDim2.new(1, -60, 1, 0),
-            Font = Theme.Font,
-            FontFace = Theme.Font,
-            TextSize = 11,
-            TextColor3 = Color3.fromRGB(210, 210, 220),
-            TextXAlignment = Enum.TextXAlignment.Left,
-            TextTruncate = Enum.TextTruncate.AtEnd,
-            Text = text,
-            Parent = card,
-        })
-        New("TextLabel", {
-            BackgroundTransparency = 1,
-            AnchorPoint = Vector2.new(1, 0.5),
-            Position = UDim2.new(1, -8, 0.5, 0),
-            Size = UDim2.fromOffset(30, 14),
-            Font = Theme.FontBold,
-            FontFace = Theme.FontBold,
-            TextSize = 10,
-            TextColor3 = col,
-            TextXAlignment = Enum.TextXAlignment.Right,
-            Text = isOn and "ON" or "OFF",
-            Parent = card,
-        })
-        -- fade in
-        Tween(card, 0.18, { GroupTransparency = 0 })
-        -- hold 2s then fade out and destroy
-        task.delay(2, function()
-            local tw = Tween(card, 0.3, { GroupTransparency = 1 })
-            if tw then tw.Completed:Connect(function() pcall(function() card:Destroy() end) end)
-            else task.delay(0.35, function() pcall(function() card:Destroy() end) end) end
-        end)
-    end
-
-    trackConnection(RunService.Heartbeat:Connect(function()
-        local flags = ApexEngine.Flags
-        for _, entry in ipairs(NOTICE_FLAGS) do
-            local cur = flags[entry.flag] == true
-            local prev = _noticePrev[entry.flag]
-            if prev ~= nil and cur ~= prev then
-                spawnNotice(entry.label, cur)
-            end
-            _noticePrev[entry.flag] = cur
-        end
-    end))
-end
 
 -- ============================================================
 -- WATERMARK + FPS
@@ -1853,11 +1561,11 @@ do
     local GunFire = nil
 
     -- ── Shared helpers ────────────────────────────────────────
-    -- Enemy list cache (refreshed once per render step)
+    -- Enemy list cache (refreshed every frame for accurate positions)
     local _enemyCache, _enemyCacheTick = {}, -1
     local function getEnemies()
         local now = os.clock()
-        if math.abs(now - _enemyCacheTick) < 0.001 then return _enemyCache end
+        if now == _enemyCacheTick then return _enemyCache end
         _enemyCacheTick = now
         local list = {}
         local myClanId = ApexEngine.Flags["tc_enabled"] and LocalPlayer:GetAttribute("ClanId")
@@ -1876,16 +1584,8 @@ do
     end
 
     local function getAimPart(char, partName)
-        -- Never fall back silently — return nil if the exact part isn't found
-        -- so callers can skip rather than aim at the wrong body part
-        return char:FindFirstChild(partName)
+        return char:FindFirstChild(partName) or char:FindFirstChild("HumanoidRootPart")
     end
-
-    -- Locked aim target: set by aimbot RenderStepped, read by GunFire hook
-    -- This guarantees both systems aim at the exact same predicted position
-    local _lockedTarget   = nil  -- enemy entry
-    local _lockedAimPos   = nil  -- predicted world position (Vector3)
-    local _lockedPartName = nil  -- part name used
 
     local function screenDist(worldPos)
         local cam = workspace.CurrentCamera
@@ -1915,17 +1615,18 @@ do
         if not myRoot then return nil end
         for _, e in ipairs(getEnemies()) do
             local part = getAimPart(e.char, partName or "Head")
-            if not part then continue end  -- skip if exact part missing, never fall back
-            local worldDist = (part.Position - myRoot.Position).Magnitude
-            if maxWorldDist and worldDist > maxWorldDist then continue end
-            if fovPx and fovPx < math.huge then
-                local sd = screenDist(part.Position)
-                if sd > fovPx then continue end
-            end
-            if isEnemyVisible(e) then
-                if worldDist < bestVisibleDist then bestVisibleDist = worldDist; bestVisible = e end
-            else
-                if worldDist < bestAnyDist then bestAnyDist = worldDist; bestAny = e end
+            if part then
+                local worldDist = (part.Position - myRoot.Position).Magnitude
+                if maxWorldDist and worldDist > maxWorldDist then continue end
+                if fovPx and fovPx < math.huge then
+                    local sd = screenDist(part.Position)
+                    if sd > fovPx then continue end
+                end
+                if isEnemyVisible(e) then
+                    if worldDist < bestVisibleDist then bestVisibleDist = worldDist; bestVisible = e end
+                else
+                    if worldDist < bestAnyDist then bestAnyDist = worldDist; bestAny = e end
+                end
             end
         end
         return bestVisible or bestAny
@@ -1944,25 +1645,15 @@ do
         return false
     end
 
-    -- Smoothed per-target velocity to reduce jitter from network interpolation
-    local _velSmooth = {} -- [player] = smoothed velocity
-    local function getSmoothedVel(root)
-        local p = root.Parent and Players:FindFirstChild(root.Parent.Name)
-        if not p then return root.AssemblyLinearVelocity end
-        local raw = root.AssemblyLinearVelocity
-        local prev = _velSmooth[p]
-        if not prev then _velSmooth[p] = raw; return raw end
-        local smoothed = prev:Lerp(raw, 0.35)
-        _velSmooth[p] = smoothed
-        return smoothed
-    end
-
-    local function predictPos(partPos, vel, originPos)
+    local function predictPos(partPos, vel, camPos)
         local bulletSpeed = ApexEngine.Flags["sa_bulletspeed"] or 2000
-        local dist = (partPos - originPos).Magnitude
-        local ping = math.min(LocalPlayer:GetNetworkPing(), 0.12)
+        local dist = (partPos - camPos).Magnitude
+        local ping = LocalPlayer:GetNetworkPing()
+        -- travel time: how long bullet takes to reach target
+        -- ping: one-way server delay (full RTT / 2), but clamp so close-range doesn't over-predict
         local travelTime = dist / bulletSpeed
-        return partPos + vel * (travelTime + ping)
+        local pingOffset = math.min(ping, 0.15) -- cap at 150ms to avoid over-shooting slow/still targets
+        return partPos + vel * (travelTime + pingOffset)
     end
 
     -- ── FOV circle ────────────────────────────────────────────
@@ -1990,11 +1681,11 @@ do
 
     trackConnection(RunService.RenderStepped:Connect(function()
         local flags = ApexEngine.Flags
-        local showFov = flags["ab_enabled"] == true
+        local showFov = (flags["sa_enabled"] or flags["ab_enabled"]) == true
         if showFov then
             local cam = workspace.CurrentCamera
             local vp  = cam.ViewportSize
-            local fov = flags["ab_fov"] or 80
+            local fov = flags["sa_enabled"] and (flags["sa_fov"] or 80) or (flags["ab_fov"] or 80)
             fovCircle.Position = UDim2.fromOffset(vp.X/2, vp.Y/2)
             fovCircle.Size     = UDim2.fromOffset(fov*2, fov*2)
             fovCircle.Visible  = true
@@ -2086,15 +1777,19 @@ do
                 _frLastFired = now
             end
             local origin = (typeof(args[1]) == "Vector3") and args[1] or workspace.CurrentCamera.CFrame.Position
-            -- Use camera position for direction math (muzzle pos used for muzzle teleport only)
-            local camOrigin = workspace.CurrentCamera.CFrame.Position
 
-            -- Aimbot: consume the locked position written by RenderStepped this frame
+            -- Aimbot headshot guarantee: when aimbot key held, always redirect to head
             if flags["ab_enabled"] and isBindHeld(flags["ab_key"] or Enum.KeyCode.E) and not flags["sa_enabled"] then
-                if _lockedAimPos then
-                    local dist = (_lockedAimPos - camOrigin).Magnitude
-                    if dist <= 80 then args[1] = _lockedAimPos end
-                    args[3] = (_lockedAimPos - camOrigin).Unit
+                local partName = flags["ab_part"] or "Head"
+                local target = getClosestEnemy(partName, flags["ab_fov"] or 80, flags["ab_maxdist"] or 1000)
+                if target then
+                    local part = getR6Part(target.char, partName)
+                    if part then
+                        local aimPos = predictPos(part.Position, target.root.AssemblyLinearVelocity, origin)
+                        local dist = (part.Position - origin).Magnitude
+                        if dist <= 80 then args[1] = aimPos end  -- muzzle teleport only close range
+                        args[3] = (aimPos - origin).Unit
+                    end
                 end
             end
 
@@ -2121,10 +1816,11 @@ do
                 if bestHead then
                     local targetPos = bestHead.Position
                     if flags["instant_bullet"] then
+                        -- place muzzle at target so bullet has zero travel distance
                         if #args >= 1 and typeof(args[1]) == "Vector3" then args[1] = targetPos end
-                        camOrigin = targetPos
+                        origin = targetPos
                     end
-                    local dir = (targetPos - camOrigin)
+                    local dir = (targetPos - origin)
                     if dir.Magnitude > 0.01 then
                         args[3] = dir.Unit
                     end
@@ -2148,6 +1844,28 @@ do
                 end
             end
 
+            -- Silent Aim
+            if flags["sa_enabled"] then
+                local key = flags["sa_key"]
+                local keyHeld = (not key) or isBindHeld(key)
+                if keyHeld and math.random(100) <= (flags["sa_hitchance"] or 100) then
+                    local partName = flags["sa_part"] or "Head"
+                    local target = getClosestEnemy(partName, flags["sa_fov"] or 80, flags["sa_maxdist"] or 1000)
+                    if target then
+                        local part = getR6Part(target.char, partName)
+                        if part and typeof(origin) == "Vector3" then
+                            local aimPos = predictPos(part.Position, target.root.AssemblyLinearVelocity, origin)
+                            local dist = (part.Position - origin).Magnitude
+                            if dist <= 80 then args[1] = aimPos end  -- muzzle teleport only close range
+                            args[3] = (aimPos - origin).Unit
+                            if flags["bullet_tracers"] then
+                                task.spawn(drawBulletTracer, origin, aimPos)
+                            end
+                        end
+                    end
+                end
+            end
+
             -- No Spread: force exact camera look direction (no random offset)
             if flags["no_spread"] and not _rapidFireActive then
                 if #args >= 3 and typeof(args[3]) == "Vector3" then
@@ -2160,9 +1878,9 @@ do
                 local params = RaycastParams.new()
                 params.FilterType = Enum.RaycastFilterType.Exclude
                 params.FilterDescendantsInstances = {LocalPlayer.Character}
-                local hit = workspace:Raycast(camOrigin, args[3] * 900, params)
-                local endPos = hit and hit.Position or (camOrigin + args[3] * 900)
-                task.spawn(drawBulletTracer, camOrigin, endPos)
+                local hit = workspace:Raycast(origin, args[3] * 900, params)
+                local endPos = hit and hit.Position or (origin + args[3] * 900)
+                task.spawn(drawBulletTracer, origin, endPos)
             end
 
             -- Rapid Fire standalone
@@ -2205,30 +1923,23 @@ do
     -- Aimbot
     trackConnection(RunService.RenderStepped:Connect(function(dt)
         local flags = ApexEngine.Flags
-        -- Always clear lock at start of frame
-        _lockedTarget   = nil
-        _lockedAimPos   = nil
-        _lockedPartName = nil
-
-        if not flags["ab_enabled"] or not isBindHeld(flags["ab_key"] or Enum.KeyCode.E) then return end
+        if not flags["ab_enabled"] then return end
+        if not isBindHeld(flags["ab_key"] or Enum.KeyCode.E) then return end
         local partName = flags["ab_part"] or "Head"
         local target = getClosestEnemy(partName, flags["ab_fov"] or 80, flags["ab_maxdist"] or 1000)
         if not target then return end
-        local part = getAimPart(target.char, partName)
+        local part = getR6Part(target.char, partName)
         if not part then return end
         local cam = workspace.CurrentCamera
-        local targetPos = flags["ab_predict"]
-            and predictPos(part.Position, getSmoothedVel(target.root), cam.CFrame.Position)
-            or  part.Position
+        local targetPos = part.Position
+        if flags["ab_predict"] then
+            targetPos = predictPos(part.Position, target.root.AssemblyLinearVelocity, cam.CFrame.Position)
+        end
         local sp, onScreen = cam:WorldToViewportPoint(targetPos)
         if not onScreen or sp.Z <= 0 then return end
         local smooth = math.clamp((flags["ab_smooth"] or 10) / 50, 0.01, 1)
         local w = cam.CFrame
         cam.CFrame = w:Lerp(CFrame.lookAt(w.Position, targetPos), math.clamp(1 - smooth, 0.01, 0.99))
-        -- Lock for this frame so the GunFire hook uses the exact same target + position
-        _lockedTarget   = target
-        _lockedAimPos   = targetPos
-        _lockedPartName = partName
     end))
 
     -- Triggerbot
@@ -2238,16 +1949,7 @@ do
         if not flags["tb_enabled"] then return end
         local delay = (flags["tb_delay"] or 50) / 1000
         if os.clock() - _tbLastFire < delay then return end
-        -- Use aimbot's part when aimbot is active so triggerbot fires at the same target
-        local partName = (flags["ab_enabled"] and flags["ab_part"]) or "Head"
-        local fov = flags["tb_fov"] or 15
-        -- When aimbot is active and holding key, require target to be within a tighter screen dist
-        -- so triggerbot only fires once the camera is actually on the target
-        if flags["ab_enabled"] and isBindHeld(flags["ab_key"] or Enum.KeyCode.E) then
-            fov = math.min(fov, 12)
-        end
-        local tbMaxDist = flags["tb_maxdist"] or 850
-        local target = getClosestEnemy(partName, fov, tbMaxDist)
+        local target = getClosestEnemy(flags["sa_part"] or "Head", flags["tb_fov"] or 15)
         if not target then return end
         if not isEnemyVisible(target) then return end
         _tbLastFire = os.clock()
