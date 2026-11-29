@@ -1,4 +1,4 @@
--- Project Apex | Mobile
+-- Project Apex | Mobile (V15.1 Optimized)
 -- Re-execution safe: destroys any prior instance before starting.
 local function safeService(name)
 	local ok, svc = pcall(function() return game:GetService(name) end)
@@ -259,6 +259,9 @@ local function setFlag(flagKey, val)
 	else
 		Flags[flagKey] = b
 	end
+	if flagKey == "tb_enabled" and tbQuick then tbQuick.sync()
+	elseif flagKey == "ab_enabled" and abQuick then abQuick.sync()
+	elseif flagKey == "esp_enabled" and espQuick then espQuick.sync() end
 end
 
 -- ── Key System & Tier Metadata ────────────────────────────
@@ -840,9 +843,12 @@ local function makeQuickToggleButton(opts)
 	local dragStart = nil
 	local btnStart = nil
 	local didDrag = false
+	local activeInput = nil
 
 	btn.InputBegan:Connect(function(i)
 		if i.UserInputType == Enum.UserInputType.Touch or i.UserInputType == Enum.UserInputType.MouseButton1 then
+			if activeInput ~= nil then return end
+			activeInput = i
 			dragging = true
 			didDrag = false
 			dragStart = i.Position
@@ -852,8 +858,8 @@ local function makeQuickToggleButton(opts)
 	end)
 
 	track(UserInputService.InputChanged:Connect(function(i)
-		if not dragging or not dragStart or not btnStart then return end
-		if i.UserInputType == Enum.UserInputType.Touch or i.UserInputType == Enum.UserInputType.MouseMovement then
+		if not dragging or not dragStart or not btnStart or not activeInput then return end
+		if i == activeInput or (activeInput.UserInputType == Enum.UserInputType.MouseButton1 and i.UserInputType == Enum.UserInputType.MouseMovement) then
 			local d = i.Position - dragStart
 			if d.Magnitude > sc(12) then
 				didDrag = true
@@ -865,27 +871,20 @@ local function makeQuickToggleButton(opts)
 	end))
 
 	track(UserInputService.InputEnded:Connect(function(i)
-		if i.UserInputType == Enum.UserInputType.Touch or i.UserInputType == Enum.UserInputType.MouseButton1 then
-			if dragging then
-				dragging = false
-				Tween(btn, 0.12, { Size = UDim2.fromOffset(sc(40), sc(38)) })
-				local resetDrag = didDrag
-				task.delay(0.05, function()
-					if resetDrag then didDrag = false end
-				end)
+		if not activeInput then return end
+		if i == activeInput or (activeInput.UserInputType == Enum.UserInputType.MouseButton1 and i.UserInputType == Enum.UserInputType.MouseButton1) then
+			local wasDrag = didDrag
+			activeInput = nil
+			dragging = false
+			didDrag = false
+			Tween(btn, 0.12, { Size = UDim2.fromOffset(sc(40), sc(38)) })
+			if not wasDrag then
+				local nextState = not (Flags[opts.flag] == true)
+				setFlag(opts.flag, nextState)
+				syncVisual()
 			end
 		end
 	end))
-
-	btn.Activated:Connect(function()
-		if didDrag then
-			didDrag = false
-			return
-		end
-		local nextState = not (Flags[opts.flag] == true)
-		setFlag(opts.flag, nextState)
-		syncVisual()
-	end)
 
 	syncVisual()
 	return { button = btn, sync = syncVisual }
@@ -894,12 +893,18 @@ local tbQuick  = makeQuickToggleButton({ text = "TB",  flag = "tb_enabled",  pos
 local abQuick  = makeQuickToggleButton({ text = "AB",  flag = "ab_enabled",  pos = UDim2.new(0, sc(10), 0.5, 0) })
 local espQuick = makeQuickToggleButton({ text = "ESP", flag = "esp_enabled", pos = UDim2.new(0, sc(10), 0.5, sc(44)) })
 
-track(RunService.Heartbeat:Connect(function()
-	if _unloaded then return end
-	tbQuick.sync()
-	abQuick.sync()
-	espQuick.sync()
-end))
+do
+	local _qTick = 0
+	track(RunService.Heartbeat:Connect(function(dt)
+		if _unloaded then return end
+		_qTick += dt
+		if _qTick < 0.25 then return end
+		_qTick = 0
+		tbQuick.sync()
+		abQuick.sync()
+		espQuick.sync()
+	end))
+end
 
 local togglePanel
 local openBtn = New("TextButton", {
@@ -1654,6 +1659,376 @@ makeButton("Unload Script", function()
 		_env.ApexMobileUnload()
 	end
 end)
+
+recCol = "Right"
+makeSep("Config Manager")
+do
+	local CFG_DIR = "ApexEngine/configs"
+	local CFG_INDEX_FILE = "ApexEngine/configs/_index.json"
+	local selectedCfg = ""
+	local dropdownOpen = false
+
+	_env._ApexSavedConfigs = _env._ApexSavedConfigs or {}
+	local memStore = _env._ApexSavedConfigs
+
+	local function sanitizeCfgName(raw)
+		local s = tostring(raw or ""):gsub("^%s*(.-)%s*$", "%1")
+		s = s:gsub("[^%w_%-]", "_")
+		s = s:sub(1, 32)
+		return s
+	end
+
+	local function cfgFilePath(name)
+		return CFG_DIR .. "/" .. name .. ".json"
+	end
+
+	local function readIndex()
+		local list = {}
+		local seen = {}
+		local function addName(n)
+			n = sanitizeCfgName(n)
+			if n ~= "" and n ~= "_index" and not seen[n] then
+				seen[n] = true
+				list[#list + 1] = n
+			end
+		end
+
+		local rawIdx = readFile(CFG_INDEX_FILE)
+		if type(rawIdx) == "string" and rawIdx ~= "" then
+			local ok, decoded = pcall(function() return HttpService:JSONDecode(rawIdx) end)
+			if ok and type(decoded) == "table" then
+				for _, item in ipairs(decoded) do
+					addName(item)
+				end
+			end
+		end
+
+		if type(listfiles) == "function" then
+			local okL, files = pcall(listfiles, CFG_DIR)
+			if okL and type(files) == "table" then
+				for _, fp in ipairs(files) do
+					local fname = tostring(fp):match("([^/\\]+)%.json$")
+					if fname then
+						addName(fname)
+					end
+				end
+			end
+		end
+
+		for k in pairs(memStore) do
+			addName(k)
+		end
+
+		table.sort(list)
+		return list
+	end
+
+	local function writeIndex(list)
+		local clean = {}
+		for _, n in ipairs(list) do
+			if n ~= "_index" then clean[#clean + 1] = n end
+		end
+		local ok, encoded = pcall(function() return HttpService:JSONEncode(clean) end)
+		if ok and type(encoded) == "string" then
+			writeFile(CFG_INDEX_FILE, encoded)
+		end
+	end
+
+	local function serializeFlags()
+		local out = {}
+		for k, v in pairs(Flags) do
+			if type(k) == "string" and k:sub(1, 1) ~= "_" then
+				local tv = type(v)
+				if tv == "boolean" or tv == "number" or tv == "string" then
+					out[k] = v
+				elseif tv == "userdata" and tostring(v):find("Color3") then
+					out[k] = { __color3 = { v.R, v.G, v.B } }
+				end
+			end
+		end
+		return out
+	end
+
+	local function applyConfigData(data)
+		if type(data) ~= "table" then return end
+		for k, v in pairs(data) do
+			if type(k) == "string" and k:sub(1, 1) ~= "_" and Flags[k] ~= nil then
+				if type(v) == "table" and type(v.__color3) == "table" then
+					local c = v.__color3
+					Flags[k] = Color3.new(tonumber(c[1]) or 1, tonumber(c[2]) or 1, tonumber(c[3]) or 1)
+				elseif type(v) == "boolean" or type(v) == "number" or type(v) == "string" then
+					setFlag(k, v)
+				end
+			end
+		end
+	end
+
+	local function loadConfigByName(name)
+		name = sanitizeCfgName(name)
+		if name == "" then return false, "Select or enter a config name." end
+
+		local raw = readFile(cfgFilePath(name))
+		if type(raw) == "string" and raw ~= "" then
+			local ok, decoded = pcall(function() return HttpService:JSONDecode(raw) end)
+			if ok and type(decoded) == "table" then
+				memStore[name] = decoded
+				applyConfigData(decoded)
+				return true, "Loaded: " .. name
+			end
+		end
+
+		if type(memStore[name]) == "table" then
+			applyConfigData(memStore[name])
+			return true, "Loaded: " .. name
+		end
+
+		return false, "Config not found: " .. name
+	end
+
+	local function saveOrOverwriteConfig(name)
+		name = sanitizeCfgName(name)
+		if name == "" then return false, "Type a config name first." end
+		local existed = (type(memStore[name]) == "table")
+		if not existed and type(isfile) == "function" then
+			local okEx, ex = pcall(isfile, cfgFilePath(name))
+			if okEx and ex then existed = true end
+		end
+
+		local payload = serializeFlags()
+		memStore[name] = payload
+		local okEnc, encoded = pcall(function() return HttpService:JSONEncode(payload) end)
+		if okEnc and type(encoded) == "string" then
+			writeFile(cfgFilePath(name), encoded)
+		end
+		local idx = readIndex()
+		writeIndex(idx)
+		selectedCfg = name
+		return true, (existed and "Overwrote: " or "Saved: ") .. name
+	end
+
+	local function deleteConfigByName(name)
+		name = sanitizeCfgName(name)
+		if name == "" then return false, "Select a config to delete." end
+		memStore[name] = nil
+		if type(delfile) == "function" then
+			pcall(function()
+				if type(isfile) ~= "function" or isfile(cfgFilePath(name)) then
+					delfile(cfgFilePath(name))
+				end
+			end)
+		end
+		local remaining = {}
+		for _, item in ipairs(readIndex()) do
+			if item ~= name then
+				remaining[#remaining + 1] = item
+			end
+		end
+		writeIndex(remaining)
+		if selectedCfg == name then
+			selectedCfg = remaining[1] or ""
+		end
+		return true, "Deleted: " .. name
+	end
+
+	-- 1. Config Name TextBox
+	local nameRow = makeRow(sc(22))
+	local nameBox = New("TextBox", {
+		Text = "",
+		PlaceholderText = "Config name...",
+		PlaceholderColor3 = T.Dim,
+		ClearTextOnFocus = false,
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = T.Bg,
+		BorderSizePixel = 0,
+		Font = Mono,
+		TextSize = sc(10),
+		TextColor3 = T.Text,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = 14,
+		Parent = nameRow,
+	})
+	Corner(sc(2), nameBox)
+	New("UIStroke", { Color = T.Border, Thickness = 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = nameBox })
+	New("UIPadding", { PaddingLeft = UDim.new(0, sc(6)), PaddingRight = UDim.new(0, sc(6)), Parent = nameBox })
+
+	-- 2. Config Dropdown Button + Expandable List
+	local ddRow = makeRow(sc(22))
+	local ddBtn = New("TextButton", {
+		Text = "Select Config ▾",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = T.Bg,
+		AutoButtonColor = false,
+		Font = Mono,
+		TextSize = sc(10),
+		TextColor3 = T.Text,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = 15,
+		Parent = ddRow,
+	})
+	Corner(sc(2), ddBtn)
+	New("UIStroke", { Color = T.Border, Thickness = 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = ddBtn })
+	New("UIPadding", { PaddingLeft = UDim.new(0, sc(6)), PaddingRight = UDim.new(0, sc(6)), Parent = ddBtn })
+
+	local ddListFrame = New("Frame", {
+		Size = UDim2.new(1, 0, 0, sc(72)),
+		BackgroundColor3 = T.Bg,
+		BorderSizePixel = 0,
+		Visible = false,
+		LayoutOrder = nO(),
+		ZIndex = 25,
+		Parent = recSection,
+	})
+	Corner(sc(2), ddListFrame)
+	New("UIStroke", { Color = T.Accent, Thickness = 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = ddListFrame })
+
+	local ddScroll = New("ScrollingFrame", {
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		ScrollBarThickness = sc(2),
+		ScrollBarImageColor3 = T.Accent,
+		CanvasSize = UDim2.new(),
+		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		ZIndex = 26,
+		Parent = ddListFrame,
+	})
+	New("UIListLayout", { Padding = UDim.new(0, sc(2)), SortOrder = Enum.SortOrder.LayoutOrder, Parent = ddScroll })
+	New("UIPadding", {
+		PaddingTop = UDim.new(0, sc(3)),
+		PaddingBottom = UDim.new(0, sc(3)),
+		PaddingLeft = UDim.new(0, sc(4)),
+		PaddingRight = UDim.new(0, sc(4)),
+		Parent = ddScroll,
+	})
+
+	local statusRow = makeRow(sc(14))
+	local cfgStatusLbl = New("TextLabel", {
+		Text = "Ready",
+		BackgroundTransparency = 1,
+		Font = Mono,
+		TextSize = sc(9),
+		TextColor3 = T.Dim,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		Size = UDim2.fromScale(1, 1),
+		ZIndex = 14,
+		Parent = statusRow,
+	})
+
+	local function setCfgStatus(msg, isErr)
+		if cfgStatusLbl and cfgStatusLbl.Parent then
+			cfgStatusLbl.Text = tostring(msg or "")
+			cfgStatusLbl.TextColor3 = isErr and T.Red or T.Dim
+		end
+	end
+
+	local function rebuildDropdown()
+		for _, child in ipairs(ddScroll:GetChildren()) do
+			if child:IsA("TextButton") or child:IsA("TextLabel") then
+				child:Destroy()
+			end
+		end
+		local items = readIndex()
+		if selectedCfg ~= "" then
+			ddBtn.Text = selectedCfg .. (dropdownOpen and " ▴" or " ▾")
+		else
+			ddBtn.Text = (#items > 0 and "Select Config" or "No Saved Configs") .. (dropdownOpen and " ▴" or " ▾")
+		end
+
+		if #items == 0 then
+			New("TextLabel", {
+				Text = "No configs saved yet",
+				BackgroundTransparency = 1,
+				Font = Mono,
+				TextSize = sc(9),
+				TextColor3 = T.Dim,
+				Size = UDim2.new(1, 0, 0, sc(18)),
+				ZIndex = 27,
+				Parent = ddScroll,
+			})
+			return
+		end
+
+		for idx, cfgName in ipairs(items) do
+			local isSel = (cfgName == selectedCfg)
+			local optBtn = New("TextButton", {
+				Text = cfgName,
+				Size = UDim2.new(1, 0, 0, sc(20)),
+				BackgroundColor3 = isSel and T.Accent or T.Panel,
+				AutoButtonColor = false,
+				Font = Mono,
+				TextSize = sc(10),
+				TextColor3 = isSel and T.Text or T.Dim,
+				TextXAlignment = Enum.TextXAlignment.Left,
+				LayoutOrder = idx,
+				ZIndex = 27,
+				Parent = ddScroll,
+			})
+			Corner(sc(2), optBtn)
+			New("UIPadding", { PaddingLeft = UDim.new(0, sc(6)), PaddingRight = UDim.new(0, sc(6)), Parent = optBtn })
+
+			optBtn.Activated:Connect(function()
+				selectedCfg = cfgName
+				nameBox.Text = cfgName
+				dropdownOpen = false
+				ddListFrame.Visible = false
+				rebuildDropdown()
+				local okLoad, msg = loadConfigByName(cfgName)
+				setCfgStatus(msg, not okLoad)
+			end)
+		end
+	end
+
+	ddBtn.Activated:Connect(function()
+		dropdownOpen = not dropdownOpen
+		ddListFrame.Visible = dropdownOpen
+		rebuildDropdown()
+	end)
+
+	nameBox.FocusLost:Connect(function()
+		local cleaned = sanitizeCfgName(nameBox.Text)
+		if nameBox.Text ~= cleaned then
+			nameBox.Text = cleaned
+		end
+		selectedCfg = cleaned
+		rebuildDropdown()
+	end)
+
+	-- 3. Save / Overwrite Button
+	makeButton("Save / Overwrite", function()
+		local targetName = sanitizeCfgName(nameBox.Text ~= "" and nameBox.Text or selectedCfg)
+		if targetName == "" then
+			setCfgStatus("Type a config name first.", true)
+			return
+		end
+		nameBox.Text = targetName
+		local okSave, msg = saveOrOverwriteConfig(targetName)
+		rebuildDropdown()
+		setCfgStatus(msg, not okSave)
+	end)
+
+	-- 4. Delete Button
+	makeButton("Delete Config", function()
+		local targetName = sanitizeCfgName(selectedCfg ~= "" and selectedCfg or nameBox.Text)
+		if targetName == "" then
+			setCfgStatus("Select a config to delete.", true)
+			return
+		end
+		local okDel, msg = deleteConfigByName(targetName)
+		if nameBox.Text == targetName then
+			nameBox.Text = ""
+		end
+		rebuildDropdown()
+		setCfgStatus(msg, not okDel)
+	end)
+
+	local initialList = readIndex()
+	if #initialList > 0 then
+		selectedCfg = initialList[1]
+		nameBox.Text = selectedCfg
+	end
+	rebuildDropdown()
+end
 
 recTab = nil
 recCol = nil
@@ -2555,12 +2930,21 @@ do
 	end
 	local function applyXray()
 		local charParts = getCharParts()
+		local trans = Flags.m_xray_trans or 0.85
+		for part in pairs(_xrayParts) do
+			if not part or not part.Parent then
+				_xrayParts[part] = nil
+			elseif charParts[part] then
+				pcall(function() part.LocalTransparencyModifier = _xrayParts[part] end)
+				_xrayParts[part] = nil
+			else
+				part.LocalTransparencyModifier = trans
+			end
+		end
 		for _, v in ipairs(workspace:GetDescendants()) do
-			if v:IsA("BasePart") and not charParts[v] then
-				if _xrayParts[v] == nil then
-					_xrayParts[v] = v.LocalTransparencyModifier
-				end
-				v.LocalTransparencyModifier = Flags.m_xray_trans or 0.85
+			if _xrayParts[v] == nil and not charParts[v] and v:IsA("BasePart") then
+				_xrayParts[v] = v.LocalTransparencyModifier
+				v.LocalTransparencyModifier = trans
 			end
 		end
 	end
@@ -2570,11 +2954,16 @@ do
 		local enabled = (Flags.m_xray == true)
 		if enabled ~= _prevXray then
 			_prevXray = enabled
-			if not enabled then removeXray() end
+			if not enabled then
+				removeXray()
+			else
+				_xTick = 0.8
+				applyXray()
+			end
 		end
 		if not enabled then return end
 		_xTick += dt
-		if _xTick < 0.5 then return end
+		if _xTick < 0.8 then return end
 		_xTick = 0
 		applyXray()
 	end))
@@ -2734,39 +3123,43 @@ do
 		pcall(function() leafObj.Parent = nil end)
 	end
 
-	local function scanAndHideLeaves()
+	local _fullLeafSweepAccum = 0
+
+	local function scanAndHideLeaves(fullScan)
 		local sh = workspace:FindFirstChild("SpawnedHarvestables")
 		if sh then
 			for _, d in ipairs(sh:GetDescendants()) do
-				if isLeafInstance(d) then
+				if _hiddenLeafMap[d] == nil and isLeafInstance(d) then
 					hideLeafObj(d)
 				end
 			end
 		end
-		for _, d in ipairs(workspace:GetDescendants()) do
-			if d.Name:lower() == "leaves" then
-				hideLeafObj(d)
+		if fullScan then
+			for _, d in ipairs(workspace:GetDescendants()) do
+				if _hiddenLeafMap[d] == nil and d.Name:lower() == "leaves" then
+					hideLeafObj(d)
+				end
 			end
 		end
 	end
 
 	local function ensureLeafWatcher(on)
 		if on then
-			scanAndHideLeaves()
+			scanAndHideLeaves(true)
 			if not _descAddedConn then
 				_descAddedConn = workspace.DescendantAdded:Connect(function(d)
-					if _unloaded or not Flags.w_notrees then return end
+					if _unloaded or not Flags.w_notrees or _hiddenLeafMap[d] then return end
 					if isLeafInstance(d) then
 						task.defer(function()
 							if not _unloaded and Flags.w_notrees then
 								hideLeafObj(d)
 							end
 						end)
-					elseif d:IsA("Model") or d:IsA("Folder") or d:IsA("BasePart") then
+					elseif d:IsA("Model") or d:IsA("Folder") then
 						task.defer(function()
 							if not _unloaded and Flags.w_notrees then
 								for _, sub in ipairs(d:GetDescendants()) do
-									if isLeafInstance(sub) then
+									if _hiddenLeafMap[sub] == nil and isLeafInstance(sub) then
 										hideLeafObj(sub)
 									end
 								end
@@ -2787,31 +3180,35 @@ do
 		local cur = (Flags.w_notrees == true)
 		if cur ~= _prevNoTrees then
 			_prevNoTrees = cur
+			_fullLeafSweepAccum = 0
 			ensureLeafWatcher(cur)
 		end
 		if not cur then return end
 		_ntTick += dt
-		if _ntTick < 0.25 then return end
+		if _ntTick < 0.4 then return end
+		_fullLeafSweepAccum += _ntTick
 		_ntTick = 0
-		scanAndHideLeaves()
+		local doFull = (_fullLeafSweepAccum >= 1.5)
+		if doFull then _fullLeafSweepAccum = 0 end
+		scanAndHideLeaves(doFull)
 	end))
 
 	local _prevGrass = false
 	local _grassTick = 0
 
 	local function isGrassPart(inst)
-		if not inst or not inst:IsA("BasePart") or not inst.Parent then return false end
-		if inst:FindFirstAncestorOfClass("Model") and inst:FindFirstAncestorOfClass("Model"):FindFirstChildOfClass("Humanoid") then
+		if not inst or _hiddenGrassMap[inst] or not inst.Parent or not inst:IsA("BasePart") then return false end
+		local n = inst.Name:lower()
+		local nameMatch = (n == "grass" or n:find("grassblade") or n:find("grass_blade") or n:find("tuft") or n:find("foliage_grass"))
+		local matMatch = (inst.Material == Enum.Material.Grass and inst.Size.Y <= 4 and inst.Size.X <= 6 and inst.Size.Z <= 6)
+		if not nameMatch and not matMatch then
 			return false
 		end
-		local n = inst.Name:lower()
-		if n == "grass" or n:find("grassblade") or n:find("grass_blade") or n:find("tuft") or n:find("foliage_grass") then
-			return true
+		local ancestorModel = inst:FindFirstAncestorOfClass("Model")
+		if ancestorModel and ancestorModel:FindFirstChildOfClass("Humanoid") then
+			return false
 		end
-		if inst.Material == Enum.Material.Grass and inst.Size.Y <= 4 and inst.Size.X <= 6 and inst.Size.Z <= 6 then
-			return true
-		end
-		return false
+		return true
 	end
 
 	local function hideGrassPart(part)
@@ -2855,7 +3252,7 @@ do
 			terrain.Decoration = false
 		end
 		_grassTick += dt
-		if _grassTick < 0.25 then return end
+		if _grassTick < 1.0 then return end
 		_grassTick = 0
 		for _, d in ipairs(workspace:GetDescendants()) do
 			if isGrassPart(d) then
