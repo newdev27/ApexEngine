@@ -2355,7 +2355,7 @@ do
 					local dist = myRoot and math.floor((pos - myRoot.Position).Magnitude) or 0
 					placeL(id, pos, "ROCKET [" .. dist .. "m]", Color3.fromRGB(255, 150, 40))
 				end)
-			end)
+			end
 		end
 
 		local storageNames = {
