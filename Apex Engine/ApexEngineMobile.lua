@@ -214,7 +214,7 @@ if USE_KEY_GATE and not authed then
     New("UIStroke",{Color=T.Border,Transparency=0,Thickness=1,
         ApplyStrokeMode=Enum.ApplyStrokeMode.Border,Parent=win})
     New("TextLabel",{Text="PROJECT APEX [ MOBILE ]",BackgroundTransparency=1,
-        Font=Font.new("rbxasset://fonts/families/RobotoMono.json", Enum.FontWeight.Bold),TextSize=sc(13),TextColor3=T.Accent,
+        Font=Enum.Font.RobotoMono,TextSize=sc(13),TextColor3=T.Accent,
         Size=UDim2.new(1,-20,0,sc(20)),Position=UDim2.fromOffset(10,10),TextXAlignment=Enum.TextXAlignment.Left,Parent=win})
     New("Frame",{Size=UDim2.new(1,-20,0,1),Position=UDim2.fromOffset(10,sc(30)),
         BackgroundColor3=T.Border,BorderSizePixel=0,Parent=win})
@@ -231,7 +231,7 @@ if USE_KEY_GATE and not authed then
         TextSize=sc(10),TextColor3=T.Dim,Text="Enter your key and tap Submit.",
         Size=UDim2.new(1,-20,0,sc(14)),Position=UDim2.fromOffset(10,sc(78)),TextXAlignment=Enum.TextXAlignment.Left,Parent=win})
     local sb=New("TextButton",{BackgroundColor3=T.Accent,AutoButtonColor=false,
-        Text="Submit",Font=Font.new("rbxasset://fonts/families/RobotoMono.json", Enum.FontWeight.Bold),TextSize=sc(11),
+        Text="Submit",Font=Enum.Font.RobotoMono,TextSize=sc(11),
         TextColor3=T.Text,Size=UDim2.new(0.48,-5,0,sc(30)),
         Position=UDim2.fromOffset(10,sc(100)),Parent=win})
     Corner(sc(2),sb)
@@ -296,7 +296,7 @@ local openBtn=New("TextButton",{
     Size=UDim2.fromOffset(sc(58),sc(34)),
     BackgroundColor3=T.Accent,
     AutoButtonColor=false,
-    Font=Font.new("rbxasset://fonts/families/RobotoMono.json", Enum.FontWeight.Bold),
+    Font=Enum.Font.RobotoMono,
     TextSize=sc(12),
     TextColor3=T.Text,
     ZIndex=20,
@@ -411,7 +411,7 @@ end))
 -- ══════════════════════════════════════════════════════════
 
 local Mono      = Enum.Font.RobotoMono
-local MonoBold  = Font.new("rbxasset://fonts/families/RobotoMono.json", Enum.FontWeight.Bold)
+local MonoBold  = Enum.Font.RobotoMono
 
 -- mini logical design size; UIScale re-fits to viewport (clamped 0.5–1.2)
 local PANEL_W, PANEL_H = 520, 340
