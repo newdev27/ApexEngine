@@ -1,9 +1,3 @@
-
---[[
-    Apex Engine — Brisk Survival cheat
-    Designed and developed by F9r (discord: 5nqs)
-]]
-
 if getgenv().apexengine_loaded then
     while task.wait(99999999) do end
 end
@@ -1163,7 +1157,7 @@ miscPG:AddCheckbox({ Name="No Clip",        Default=false, Flag="m_noclip" })
 miscPG:AddLabel("NoClip: walk through walls")
 miscPG:AddSeparator()
 miscPG:AddCheckbox({ Name="X-Ray",          Default=false, Flag="m_xray" })
-miscPG:AddColorPicker({ Name="X-Ray Color", Default=Color3.fromRGB(255, 80, 200), Flag="m_xray_col" })
+miscPG:AddSlider({   Name="X-Ray Trans",    Min=10, Max=98, Default=85, Suffix="%", Flag="m_xray_trans" })
 miscPG:AddSeparator()
 miscPG:AddCheckbox({ Name="Zoom",           Default=false, Flag="m_zoom" })
 miscPG:AddKeybind({  Name="Zoom Key",       Default=Enum.KeyCode.Z, Flag="m_zoom_key" })
@@ -1397,22 +1391,16 @@ do
             local sh = workspace:FindFirstChild("SpawnedHarvestables")
             if sh then
                 for _,v in ipairs(sh:GetChildren()) do
-                    local tf = v:GetAttribute("TemplateFolder")
-                    if tf=="Trees" or tf=="PineTrees" then
-                        local leaves = v:FindFirstChild("Leaves")
-                        if leaves then hideObj(leaves) end
-                    end
+                    local leaves = v:FindFirstChild("Leaves")
+                    if leaves then hideObj(leaves) end
                 end
                 if not _noTreesConn then
                     _noTreesConn = sh.ChildAdded:Connect(function(v)
                         if not ApexEngine.Flags["w_notrees"] then return end
-                        local tf = v:GetAttribute("TemplateFolder")
-                        if tf=="Trees" or tf=="PineTrees" then
-                            task.defer(function()
-                                local leaves = v:FindFirstChild("Leaves")
-                                if leaves then hideObj(leaves) end
-                            end)
-                        end
+                        task.defer(function()
+                            local leaves = v:FindFirstChild("Leaves")
+                            if leaves then hideObj(leaves) end
+                        end)
                     end)
                 end
             end
@@ -1617,8 +1605,21 @@ do
         return math.sqrt((sp.X-cx)^2 + (sp.Y-cy)^2)
     end
 
+    local _visParamsAim = RaycastParams.new()
+    _visParamsAim.FilterType = Enum.RaycastFilterType.Exclude
+    local function isEnemyVisible(e)
+        local char = e.char
+        local torso = char:FindFirstChild("Torso") or char:FindFirstChild("HumanoidRootPart")
+        if not torso then return false end
+        local cam = workspace.CurrentCamera
+        _visParamsAim.FilterDescendantsInstances = { LocalPlayer.Character, char }
+        local hit = workspace:Raycast(cam.CFrame.Position, torso.Position - cam.CFrame.Position, _visParamsAim)
+        return hit == nil
+    end
+
     local function getClosestEnemy(partName, fovPx, maxWorldDist)
-        local best, bestDist = nil, math.huge
+        local bestVisible, bestVisibleDist = nil, math.huge
+        local bestAny, bestAnyDist = nil, math.huge
         local myRoot = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
         if not myRoot then return nil end
         for _, e in ipairs(getEnemies()) do
@@ -1630,10 +1631,14 @@ do
                     local sd = screenDist(part.Position)
                     if sd > fovPx then continue end
                 end
-                if worldDist < bestDist then bestDist = worldDist; best = e end
+                if isEnemyVisible(e) then
+                    if worldDist < bestVisibleDist then bestVisibleDist = worldDist; bestVisible = e end
+                else
+                    if worldDist < bestAnyDist then bestAnyDist = worldDist; bestAny = e end
+                end
             end
         end
-        return best
+        return bestVisible or bestAny
     end
 
     -- Helper: check if a bound key (KeyCode or UserInputType mouse button) is held
@@ -1947,6 +1952,7 @@ do
         if os.clock() - _tbLastFire < delay then return end
         local target = getClosestEnemy(flags["sa_part"] or "Head", flags["tb_fov"] or 15)
         if not target then return end
+        if not isEnemyVisible(target) then return end
         _tbLastFire = os.clock()
         if mouse1press and mouse1release then
             mouse1press(); task.delay(0.05, mouse1release)
@@ -2439,6 +2445,35 @@ do
     local _origCamType = nil
     local _origCamSubj = nil
 
+    local _fcBV, _fcBG = nil, nil
+    local function freezeChar(on)
+        local char = LocalPlayer.Character; if not char then return end
+        local root = char:FindFirstChild("HumanoidRootPart")
+        local hum  = char:FindFirstChildOfClass("Humanoid")
+        if not root then return end
+        if on then
+            if hum then hum.PlatformStand = true end
+            if not _fcBV then
+                _fcBV = Instance.new("BodyVelocity")
+                _fcBV.Velocity = Vector3.zero
+                _fcBV.MaxForce = Vector3.new(1e5,1e5,1e5)
+                _fcBV.P = 1e4
+                _fcBV.Parent = root
+            end
+            if not _fcBG then
+                _fcBG = Instance.new("BodyGyro")
+                _fcBG.CFrame = root.CFrame
+                _fcBG.MaxTorque = Vector3.new(1e5,1e5,1e5)
+                _fcBG.P = 1e4
+                _fcBG.Parent = root
+            end
+        else
+            if hum then hum.PlatformStand = false end
+            if _fcBV then _fcBV:Destroy(); _fcBV = nil end
+            if _fcBG then _fcBG:Destroy(); _fcBG = nil end
+        end
+    end
+
     local function enableFreeCam()
         if _fcActive then return end
         _fcActive = true
@@ -2451,6 +2486,7 @@ do
         _fcYaw   = ry
         _fcPitch = rx
         Camera.CameraType = Enum.CameraType.Scriptable
+        freezeChar(true)
         -- Lock mouse
         UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
         -- Mouse delta -> yaw/pitch
@@ -2493,6 +2529,7 @@ do
         if _fcConn      then _fcConn:Disconnect();      _fcConn      = nil end
         if _fcInputConn then _fcInputConn:Disconnect(); _fcInputConn = nil end
         UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+        freezeChar(false)
         Camera = workspace.CurrentCamera
         Camera.CameraType    = _origCamType or Enum.CameraType.Custom
         Camera.CameraSubject = _origCamSubj
@@ -2520,49 +2557,59 @@ end
 -- X-RAY
 -- ============================================================
 do
-    local _xrayData = {} -- [player] = Highlight
+    local _xrayParts = {} -- part -> original LocalTransparencyModifier
+    local _prevXray = false
 
-    local function ensureXray(p)
-        if _xrayData[p] then return end
-        local hl = Instance.new("Highlight")
-        hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
-        hl.FillTransparency = 0.5
-        hl.OutlineTransparency = 0
-        hl.Enabled = false
-        hl.Parent = game:GetService("CoreGui")
-        _xrayData[p] = hl
-    end
-
-    local function removeXray(p)
-        local hl = _xrayData[p]
-        if hl then pcall(function() hl:Destroy() end); _xrayData[p] = nil end
-    end
-
-    trackConnection(RunService.Heartbeat:Connect(function()
-        local flags = ApexEngine.Flags
-        local enabled = flags["m_xray"] == true
-        local col = flags["m_xray_col"] or Color3.fromRGB(255, 80, 200)
+    local function getCharParts()
+        local set = {}
         for _, p in ipairs(Players:GetPlayers()) do
-            if p == LocalPlayer then continue end
-            ensureXray(p)
-            local hl = _xrayData[p]
-            local char = p.Character
-            if enabled and char then
-                hl.Adornee = char
-                hl.FillColor = col
-                hl.OutlineColor = col
-                hl.Enabled = true
-            else
-                hl.Enabled = false
+            if p.Character then
+                for _, v in ipairs(p.Character:GetDescendants()) do
+                    if v:IsA("BasePart") then set[v] = true end
+                end
             end
         end
-        -- clean up
-        for p in pairs(_xrayData) do
-            if not p.Parent then removeXray(p) end
+        local char = LocalPlayer.Character
+        if char then
+            for _, v in ipairs(char:GetDescendants()) do
+                if v:IsA("BasePart") then set[v] = true end
+            end
         end
-    end))
+        return set
+    end
 
-    Players.PlayerRemoving:Connect(removeXray)
+    local function applyXray()
+        local charParts = getCharParts()
+        for _, v in ipairs(workspace:GetDescendants()) do
+            if v:IsA("BasePart") and not charParts[v] then
+                if _xrayParts[v] == nil then
+                    _xrayParts[v] = v.LocalTransparencyModifier
+                end
+                v.LocalTransparencyModifier = (ApexEngine.Flags["m_xray_trans"] or 85) / 100
+            end
+        end
+    end
+
+    local function removeXray()
+        for part, orig in pairs(_xrayParts) do
+            pcall(function() part.LocalTransparencyModifier = orig end)
+        end
+        table.clear(_xrayParts)
+    end
+
+    local _xrayTick = 0
+    trackConnection(RunService.Heartbeat:Connect(function(dt)
+        local enabled = ApexEngine.Flags["m_xray"] == true
+        if enabled ~= _prevXray then
+            _prevXray = enabled
+            if not enabled then removeXray() end
+        end
+        if not enabled then return end
+        _xrayTick += dt
+        if _xrayTick < 0.5 then return end  -- re-scan every 0.5s for new parts
+        _xrayTick = 0
+        applyXray()
+    end))
 end
 
 -- ============================================================
@@ -2981,7 +3028,8 @@ do
     local _origWalkSpeed = nil
     trackConnection(RunService.Heartbeat:Connect(function()
         local flags = ApexEngine.Flags
-        if not flags["m_omnisprint"] then
+        local active = flags["m_omnisprint"] or flags["_crouch_held"]
+        if not active then
             if _origWalkSpeed then
                 local char = LocalPlayer.Character
                 local hum  = char and char:FindFirstChildOfClass("Humanoid")
@@ -2994,11 +3042,7 @@ do
         local hum  = char and char:FindFirstChildOfClass("Humanoid")
         if not hum or hum.Health <= 0 then return end
         if not _origWalkSpeed then _origWalkSpeed = hum.WalkSpeed end
-        if hum.MoveDirection.Magnitude > 0.05 then
-            hum.WalkSpeed = 16 + (flags["m_omnisprint_bonus"] or 0)
-        else
-            hum.WalkSpeed = _origWalkSpeed
-        end
+        hum.WalkSpeed = 16 + (flags["m_omnisprint_bonus"] or 0)
     end))
 end
 
