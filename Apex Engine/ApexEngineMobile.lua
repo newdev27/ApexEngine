@@ -33,9 +33,14 @@ local LocalPlayer      = Players.LocalPlayer
 local _conn = {}
 local function track(c) _conn[#_conn+1]=c; return c end
 
--- scale: base design 800px wide
+-- Design-pixel pass-through. The settings panel is a fixed-size design that
+-- is re-fitted to the viewport by its OWN UIScale, so panel internals must
+-- use raw design pixels — NOT viewport-scaled values. The old version shrank
+-- every value by viewport/800 here AND again via the panel UIScale, so 10px
+-- text rendered at ~2.6px on a phone (invisible). Floating buttons also get
+-- correct fixed touch-target sizes this way.
 local function sc(px)
-    return math.max(1, math.floor(px * (workspace.CurrentCamera.ViewportSize.X / 800)))
+    return math.max(1, math.floor(px))
 end
 
 local function GetGui()
@@ -414,7 +419,7 @@ local Mono      = Enum.Font.RobotoMono
 local MonoBold  = Enum.Font.RobotoMono
 
 -- mini logical design size; UIScale re-fits to viewport (clamped 0.5–1.2)
-local PANEL_W, PANEL_H = 520, 340
+local PANEL_W, PANEL_H = 460, 320
 local panel=New("Frame",{
     Name="ApexPanel",
     AnchorPoint=Vector2.new(0.5,0.5),
