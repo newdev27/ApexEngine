@@ -1,3 +1,9 @@
+
+--[[
+    Apex Engine — Brisk Survival cheat
+    Designed and developed by F9r (discord: 5nqs)
+]]
+
 if getgenv().apexengine_loaded then
     while task.wait(99999999) do end
 end
@@ -962,11 +968,18 @@ local CombatPage = CombatTab:AddSubtab("Main")
 
 -- Left: Aim Assistance
 local aimG = CombatPage:AddGroup("Aim Assistance", Icons.crosshairs, "Left", 320)
+aimG:AddCheckbox({ Name="Silent Aim",    Default=false, Flag="sa_enabled" })
+aimG:AddKeybind({  Name="SA Hold Key",   Default=nil,   Flag="sa_key" })
+aimG:AddDropdown({ Name="Aim Part", Items={"Head","Torso","Left Arm","Right Arm","Left Leg","Right Leg"}, Default="Head", Flag="sa_part" })
+aimG:AddSlider({   Name="FOV",           Min=10,Max=500,Default=80,Suffix="px",Flag="sa_fov" })
+aimG:AddSlider({   Name="Max Distance",  Min=50,Max=2000,Default=1000,Suffix="m",Flag="sa_maxdist" })
+aimG:AddSlider({   Name="Bullet Speed",  Min=100,Max=5000,Default=2000,Suffix="s/s",Flag="sa_bulletspeed" })
+aimG:AddSlider({   Name="Hitchance",     Min=1, Max=100, Default=100, Suffix="%", Flag="sa_hitchance" })
+aimG:AddSeparator()
 aimG:AddCheckbox({ Name="Triggerbot",    Default=false, Flag="tb_enabled" })
 aimG:AddKeybind({  Name="Triggerbot Key",Default=Enum.KeyCode.CapsLock, Flag="tb_key" })
 aimG:AddSlider({   Name="Trigger FOV",  Min=1, Max=60, Default=15, Suffix="px", Flag="tb_fov" })
 aimG:AddSlider({   Name="Reaction Delay",Min=0,Max=500,Default=50,Suffix="ms",Flag="tb_delay" })
-aimG:AddSlider({   Name="Max Distance",  Min=50,Max=2000,Default=850,Suffix="m",Flag="tb_maxdist" })
 
 -- Left: Aimbot
 local abG = CombatPage:AddGroup("Aimbot", Icons.mouse, "Left", 340)
@@ -977,7 +990,10 @@ abG:AddSlider({   Name="FOV",           Min=10,Max=500,Default=80,Suffix="px",Fl
 abG:AddSlider({   Name="Max Distance",  Min=50,Max=2000,Default=1000,Suffix="m",Flag="ab_maxdist" })
 abG:AddCheckbox({ Name="Prediction",    Default=true,  Flag="ab_predict" })
 abG:AddSlider({   Name="Smoothness",    Min=1, Max=50, Default=10, Flag="ab_smooth" })
-
+abG:AddSeparator()
+abG:AddCheckbox({ Name="Camlock",       Default=false, Flag="ab_camlock" })
+abG:AddKeybind({  Name="Camlock Key",   Default=Enum.KeyCode.F, Flag="ab_camlock_key" })
+abG:AddSlider({   Name="Camlock Smooth",Min=1,Max=50,Default=10,Flag="ab_camlock_smooth" })
 
 -- Right: Misc Combat
 local miscG = CombatPage:AddGroup("Misc", Icons.feather, "Right", 440)
@@ -990,10 +1006,28 @@ miscG:AddSeparator()
 miscG:AddCheckbox({ Name="Always Headshot", Default=false, Flag="always_headshot" })
 miscG:AddCheckbox({ Name="Instant Bullet",  Default=false, Flag="instant_bullet" })
 miscG:AddSeparator()
-miscG:AddCheckbox({ Name="Fire Rate Changer", Default=false, Flag="fr_enabled" })
-miscG:AddSlider({   Name="Fire Rate",        Min=250, Max=1500, Default=600, Suffix=" RPM", Flag="fr_rpm" })
+miscG:AddCheckbox({ Name="Bullet Tracers",  Default=false, Flag="bullet_tracers" })
+miscG:AddColorPicker({ Name="Tracer Color", Default=Color3.fromRGB(255,80,80), Flag="tracer_col" })
+miscG:AddSeparator()
+miscG:AddCheckbox({ Name="Spinbot",         Default=false, Flag="spinbot" })
+miscG:AddSlider({   Name="Spin Speed",      Min=1,Max=50,Default=25,Flag="spinbot_speed" })
+miscG:AddDropdown({ Name="Spin Pitch",      Items={"Normal","Down","Jitter"}, Default="Normal", Flag="spinbot_pitch" })
 
+-- Right: Snapline
+local snapG = CombatPage:AddGroup("Snapline", Icons.dagger, "Right", 220)
+snapG:AddCheckbox({ Name="Enabled",       Default=false, Flag="snap_enabled" })
+snapG:AddColorPicker({ Name="Color",       Default=Color3.fromRGB(255,200,0), Flag="snap_col" })
+snapG:AddDropdown({ Name="Origin",        Items={"Bottom","Center"}, Default="Bottom", Flag="snap_origin" })
+snapG:AddSlider({   Name="Thickness",     Min=1,Max=5,Default=1,Flag="snap_thick" })
 
+-- Right: Target Lines
+local tlineG = CombatPage:AddGroup("Target Lines", Icons.dagger, "Right", 260)
+tlineG:AddCheckbox({ Name="Enabled",       Default=false, Flag="tl_enabled" })
+tlineG:AddColorPicker({ Name="Color",       Default=Color3.fromRGB(255,50,50), Flag="tl_col" })
+tlineG:AddDropdown({ Name="Target Part",   Items={"Head","Torso","Left Arm","Right Arm","Left Leg","Right Leg"}, Default="Head", Flag="tl_part" })
+tlineG:AddDropdown({ Name="Origin",        Items={"Bottom","Center","Mouse"}, Default="Bottom", Flag="tl_origin" })
+tlineG:AddCheckbox({ Name="Closest Only",  Default=true,  Flag="tl_closest" })
+tlineG:AddSlider({   Name="Max Distance",  Min=50,Max=2000,Default=800,Suffix="m",Flag="tl_maxdist" })
 
 -- ============================================================
 -- VISUAL TAB
@@ -1021,6 +1055,10 @@ tcG:AddCheckbox({ Name="Team Check", Default=true, Flag="tc_enabled" })
 tcG:AddLabel("Skip clan teammates in all features")
 
 local espR = VisualPage:AddGroup("Extra", Icons.ghost, "Right", 340)
+espR:AddCheckbox({ Name="Tracers",        Default=false, Flag="esp_tracer" })
+espR:AddColorPicker({ Name="Tracer Color",Default=Color3.fromRGB(0,180,255),   Flag="esp_tracer_col" })
+espR:AddDropdown({ Name="Tracer Origin",  Items={"Bottom","Center","Mouse"},   Default="Bottom", Flag="esp_tracer_origin" })
+espR:AddSeparator()
 espR:AddCheckbox({ Name="Highlight",      Default=false, Flag="esp_chams" })
 espR:AddColorPicker({ Name="Fill Color",  Default=Color3.fromRGB(255,60,90),   Flag="esp_fill_col" })
 espR:AddSlider({   Name="Fill Opacity",   Min=0,Max=100,Default=50,Suffix="%", Flag="esp_fill_opacity" })
@@ -1125,7 +1163,7 @@ miscPG:AddCheckbox({ Name="No Clip",        Default=false, Flag="m_noclip" })
 miscPG:AddLabel("NoClip: walk through walls")
 miscPG:AddSeparator()
 miscPG:AddCheckbox({ Name="X-Ray",          Default=false, Flag="m_xray" })
-miscPG:AddSlider({   Name="X-Ray Trans",    Min=10, Max=98, Default=85, Suffix="%", Flag="m_xray_trans" })
+miscPG:AddColorPicker({ Name="X-Ray Color", Default=Color3.fromRGB(255, 80, 200), Flag="m_xray_col" })
 miscPG:AddSeparator()
 miscPG:AddCheckbox({ Name="Zoom",           Default=false, Flag="m_zoom" })
 miscPG:AddKeybind({  Name="Zoom Key",       Default=Enum.KeyCode.Z, Flag="m_zoom_key" })
@@ -1359,16 +1397,22 @@ do
             local sh = workspace:FindFirstChild("SpawnedHarvestables")
             if sh then
                 for _,v in ipairs(sh:GetChildren()) do
-                    local leaves = v:FindFirstChild("Leaves")
-                    if leaves then hideObj(leaves) end
+                    local tf = v:GetAttribute("TemplateFolder")
+                    if tf=="Trees" or tf=="PineTrees" then
+                        local leaves = v:FindFirstChild("Leaves")
+                        if leaves then hideObj(leaves) end
+                    end
                 end
                 if not _noTreesConn then
                     _noTreesConn = sh.ChildAdded:Connect(function(v)
                         if not ApexEngine.Flags["w_notrees"] then return end
-                        task.defer(function()
-                            local leaves = v:FindFirstChild("Leaves")
-                            if leaves then hideObj(leaves) end
-                        end)
+                        local tf = v:GetAttribute("TemplateFolder")
+                        if tf=="Trees" or tf=="PineTrees" then
+                            task.defer(function()
+                                local leaves = v:FindFirstChild("Leaves")
+                                if leaves then hideObj(leaves) end
+                            end)
+                        end
                     end)
                 end
             end
@@ -1538,11 +1582,11 @@ do
     local GunFire = nil
 
     -- ── Shared helpers ────────────────────────────────────────
-    -- Enemy list cache (refreshed once per render step)
+    -- Enemy list cache (refreshed every frame for accurate positions)
     local _enemyCache, _enemyCacheTick = {}, -1
     local function getEnemies()
         local now = os.clock()
-        if math.abs(now - _enemyCacheTick) < 0.001 then return _enemyCache end
+        if now == _enemyCacheTick then return _enemyCache end
         _enemyCacheTick = now
         local list = {}
         local myClanId = ApexEngine.Flags["tc_enabled"] and LocalPlayer:GetAttribute("ClanId")
@@ -1561,16 +1605,8 @@ do
     end
 
     local function getAimPart(char, partName)
-        -- Never fall back silently — return nil if the exact part isn't found
-        -- so callers can skip rather than aim at the wrong body part
-        return char:FindFirstChild(partName)
+        return char:FindFirstChild(partName) or char:FindFirstChild("HumanoidRootPart")
     end
-
-    -- Locked aim target: set by aimbot RenderStepped, read by GunFire hook
-    -- This guarantees both systems aim at the exact same predicted position
-    local _lockedTarget   = nil  -- enemy entry
-    local _lockedAimPos   = nil  -- predicted world position (Vector3)
-    local _lockedPartName = nil  -- part name used
 
     local function screenDist(worldPos)
         local cam = workspace.CurrentCamera
@@ -1581,39 +1617,23 @@ do
         return math.sqrt((sp.X-cx)^2 + (sp.Y-cy)^2)
     end
 
-    local _visParamsAim = RaycastParams.new()
-    _visParamsAim.FilterType = Enum.RaycastFilterType.Exclude
-    local function isEnemyVisible(e)
-        local char = e.char
-        local torso = char:FindFirstChild("Torso") or char:FindFirstChild("HumanoidRootPart")
-        if not torso then return false end
-        local cam = workspace.CurrentCamera
-        _visParamsAim.FilterDescendantsInstances = { LocalPlayer.Character, char }
-        local hit = workspace:Raycast(cam.CFrame.Position, torso.Position - cam.CFrame.Position, _visParamsAim)
-        return hit == nil
-    end
-
     local function getClosestEnemy(partName, fovPx, maxWorldDist)
-        local bestVisible, bestVisibleDist = nil, math.huge
-        local bestAny, bestAnyDist = nil, math.huge
+        local best, bestDist = nil, math.huge
         local myRoot = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
         if not myRoot then return nil end
         for _, e in ipairs(getEnemies()) do
             local part = getAimPart(e.char, partName or "Head")
-            if not part then continue end  -- skip if exact part missing, never fall back
-            local worldDist = (part.Position - myRoot.Position).Magnitude
-            if maxWorldDist and worldDist > maxWorldDist then continue end
-            if fovPx and fovPx < math.huge then
-                local sd = screenDist(part.Position)
-                if sd > fovPx then continue end
-            end
-            if isEnemyVisible(e) then
-                if worldDist < bestVisibleDist then bestVisibleDist = worldDist; bestVisible = e end
-            else
-                if worldDist < bestAnyDist then bestAnyDist = worldDist; bestAny = e end
+            if part then
+                local worldDist = (part.Position - myRoot.Position).Magnitude
+                if maxWorldDist and worldDist > maxWorldDist then continue end
+                if fovPx and fovPx < math.huge then
+                    local sd = screenDist(part.Position)
+                    if sd > fovPx then continue end
+                end
+                if worldDist < bestDist then bestDist = worldDist; best = e end
             end
         end
-        return bestVisible or bestAny
+        return best
     end
 
     -- Helper: check if a bound key (KeyCode or UserInputType mouse button) is held
@@ -1629,25 +1649,15 @@ do
         return false
     end
 
-    -- Smoothed per-target velocity to reduce jitter from network interpolation
-    local _velSmooth = {} -- [player] = smoothed velocity
-    local function getSmoothedVel(root)
-        local p = root.Parent and Players:FindFirstChild(root.Parent.Name)
-        if not p then return root.AssemblyLinearVelocity end
-        local raw = root.AssemblyLinearVelocity
-        local prev = _velSmooth[p]
-        if not prev then _velSmooth[p] = raw; return raw end
-        local smoothed = prev:Lerp(raw, 0.35)
-        _velSmooth[p] = smoothed
-        return smoothed
-    end
-
-    local function predictPos(partPos, vel, originPos)
+    local function predictPos(partPos, vel, camPos)
         local bulletSpeed = ApexEngine.Flags["sa_bulletspeed"] or 2000
-        local dist = (partPos - originPos).Magnitude
-        local ping = math.min(LocalPlayer:GetNetworkPing(), 0.12)
+        local dist = (partPos - camPos).Magnitude
+        local ping = LocalPlayer:GetNetworkPing()
+        -- travel time: how long bullet takes to reach target
+        -- ping: one-way server delay (full RTT / 2), but clamp so close-range doesn't over-predict
         local travelTime = dist / bulletSpeed
-        return partPos + vel * (travelTime + ping)
+        local pingOffset = math.min(ping, 0.15) -- cap at 150ms to avoid over-shooting slow/still targets
+        return partPos + vel * (travelTime + pingOffset)
     end
 
     -- ── FOV circle ────────────────────────────────────────────
@@ -1675,11 +1685,11 @@ do
 
     trackConnection(RunService.RenderStepped:Connect(function()
         local flags = ApexEngine.Flags
-        local showFov = flags["ab_enabled"] == true
+        local showFov = (flags["sa_enabled"] or flags["ab_enabled"]) == true
         if showFov then
             local cam = workspace.CurrentCamera
             local vp  = cam.ViewportSize
-            local fov = flags["ab_fov"] or 80
+            local fov = flags["sa_enabled"] and (flags["sa_fov"] or 80) or (flags["ab_fov"] or 80)
             fovCircle.Position = UDim2.fromOffset(vp.X/2, vp.Y/2)
             fovCircle.Size     = UDim2.fromOffset(fov*2, fov*2)
             fovCircle.Visible  = true
@@ -1752,7 +1762,6 @@ do
     end
 
     local _rapidFireActive = false
-    local _frLastFired = 0
 
     local _saHooked = false
     trackConnection(RunService.Heartbeat:Connect(function()
@@ -1762,24 +1771,20 @@ do
         hookfunction(orig, newcclosure(function(self, ...)
             local args = {...}
             local flags = ApexEngine.Flags
-
-            -- Fire Rate Changer: block shots that come in too fast
-            local frCooldown = getgenv()._apexFRCooldown or 0
-            if frCooldown > 0 then
-                local now = os.clock()
-                if now - _frLastFired < frCooldown then return end
-                _frLastFired = now
-            end
             local origin = (typeof(args[1]) == "Vector3") and args[1] or workspace.CurrentCamera.CFrame.Position
-            -- Use camera position for direction math (muzzle pos used for muzzle teleport only)
-            local camOrigin = workspace.CurrentCamera.CFrame.Position
 
-            -- Aimbot: consume the locked position written by RenderStepped this frame
+            -- Aimbot headshot guarantee: when aimbot key held, always redirect to head
             if flags["ab_enabled"] and isBindHeld(flags["ab_key"] or Enum.KeyCode.E) and not flags["sa_enabled"] then
-                if _lockedAimPos then
-                    local dist = (_lockedAimPos - camOrigin).Magnitude
-                    if dist <= 80 then args[1] = _lockedAimPos end
-                    args[3] = (_lockedAimPos - camOrigin).Unit
+                local partName = flags["ab_part"] or "Head"
+                local target = getClosestEnemy(partName, flags["ab_fov"] or 80, flags["ab_maxdist"] or 1000)
+                if target then
+                    local part = getR6Part(target.char, partName)
+                    if part then
+                        local aimPos = predictPos(part.Position, target.root.AssemblyLinearVelocity, origin)
+                        local dist = (part.Position - origin).Magnitude
+                        if dist <= 80 then args[1] = aimPos end  -- muzzle teleport only close range
+                        args[3] = (aimPos - origin).Unit
+                    end
                 end
             end
 
@@ -1806,10 +1811,11 @@ do
                 if bestHead then
                     local targetPos = bestHead.Position
                     if flags["instant_bullet"] then
+                        -- place muzzle at target so bullet has zero travel distance
                         if #args >= 1 and typeof(args[1]) == "Vector3" then args[1] = targetPos end
-                        camOrigin = targetPos
+                        origin = targetPos
                     end
-                    local dir = (targetPos - camOrigin)
+                    local dir = (targetPos - origin)
                     if dir.Magnitude > 0.01 then
                         args[3] = dir.Unit
                     end
@@ -1833,6 +1839,28 @@ do
                 end
             end
 
+            -- Silent Aim
+            if flags["sa_enabled"] then
+                local key = flags["sa_key"]
+                local keyHeld = (not key) or isBindHeld(key)
+                if keyHeld and math.random(100) <= (flags["sa_hitchance"] or 100) then
+                    local partName = flags["sa_part"] or "Head"
+                    local target = getClosestEnemy(partName, flags["sa_fov"] or 80, flags["sa_maxdist"] or 1000)
+                    if target then
+                        local part = getR6Part(target.char, partName)
+                        if part and typeof(origin) == "Vector3" then
+                            local aimPos = predictPos(part.Position, target.root.AssemblyLinearVelocity, origin)
+                            local dist = (part.Position - origin).Magnitude
+                            if dist <= 80 then args[1] = aimPos end  -- muzzle teleport only close range
+                            args[3] = (aimPos - origin).Unit
+                            if flags["bullet_tracers"] then
+                                task.spawn(drawBulletTracer, origin, aimPos)
+                            end
+                        end
+                    end
+                end
+            end
+
             -- No Spread: force exact camera look direction (no random offset)
             if flags["no_spread"] and not _rapidFireActive then
                 if #args >= 3 and typeof(args[3]) == "Vector3" then
@@ -1845,9 +1873,9 @@ do
                 local params = RaycastParams.new()
                 params.FilterType = Enum.RaycastFilterType.Exclude
                 params.FilterDescendantsInstances = {LocalPlayer.Character}
-                local hit = workspace:Raycast(camOrigin, args[3] * 900, params)
-                local endPos = hit and hit.Position or (camOrigin + args[3] * 900)
-                task.spawn(drawBulletTracer, camOrigin, endPos)
+                local hit = workspace:Raycast(origin, args[3] * 900, params)
+                local endPos = hit and hit.Position or (origin + args[3] * 900)
+                task.spawn(drawBulletTracer, origin, endPos)
             end
 
             -- Rapid Fire standalone
@@ -1890,30 +1918,23 @@ do
     -- Aimbot
     trackConnection(RunService.RenderStepped:Connect(function(dt)
         local flags = ApexEngine.Flags
-        -- Always clear lock at start of frame
-        _lockedTarget   = nil
-        _lockedAimPos   = nil
-        _lockedPartName = nil
-
-        if not flags["ab_enabled"] or not isBindHeld(flags["ab_key"] or Enum.KeyCode.E) then return end
+        if not flags["ab_enabled"] then return end
+        if not isBindHeld(flags["ab_key"] or Enum.KeyCode.E) then return end
         local partName = flags["ab_part"] or "Head"
         local target = getClosestEnemy(partName, flags["ab_fov"] or 80, flags["ab_maxdist"] or 1000)
         if not target then return end
-        local part = getAimPart(target.char, partName)
+        local part = getR6Part(target.char, partName)
         if not part then return end
         local cam = workspace.CurrentCamera
-        local targetPos = flags["ab_predict"]
-            and predictPos(part.Position, getSmoothedVel(target.root), cam.CFrame.Position)
-            or  part.Position
+        local targetPos = part.Position
+        if flags["ab_predict"] then
+            targetPos = predictPos(part.Position, target.root.AssemblyLinearVelocity, cam.CFrame.Position)
+        end
         local sp, onScreen = cam:WorldToViewportPoint(targetPos)
         if not onScreen or sp.Z <= 0 then return end
         local smooth = math.clamp((flags["ab_smooth"] or 10) / 50, 0.01, 1)
         local w = cam.CFrame
         cam.CFrame = w:Lerp(CFrame.lookAt(w.Position, targetPos), math.clamp(1 - smooth, 0.01, 0.99))
-        -- Lock for this frame so the GunFire hook uses the exact same target + position
-        _lockedTarget   = target
-        _lockedAimPos   = targetPos
-        _lockedPartName = partName
     end))
 
     -- Triggerbot
@@ -1921,20 +1942,11 @@ do
     trackConnection(RunService.Heartbeat:Connect(function()
         local flags = ApexEngine.Flags
         if not flags["tb_enabled"] then return end
+        if not isBindHeld(flags["tb_key"] or Enum.KeyCode.CapsLock) then return end
         local delay = (flags["tb_delay"] or 50) / 1000
         if os.clock() - _tbLastFire < delay then return end
-        -- Use aimbot's part when aimbot is active so triggerbot fires at the same target
-        local partName = (flags["ab_enabled"] and flags["ab_part"]) or "Head"
-        local fov = flags["tb_fov"] or 15
-        -- When aimbot is active and holding key, require target to be within a tighter screen dist
-        -- so triggerbot only fires once the camera is actually on the target
-        if flags["ab_enabled"] and isBindHeld(flags["ab_key"] or Enum.KeyCode.E) then
-            fov = math.min(fov, 12)
-        end
-        local tbMaxDist = flags["tb_maxdist"] or 850
-        local target = getClosestEnemy(partName, fov, tbMaxDist)
+        local target = getClosestEnemy(flags["sa_part"] or "Head", flags["tb_fov"] or 15)
         if not target then return end
-        if not isEnemyVisible(target) then return end
         _tbLastFire = os.clock()
         if mouse1press and mouse1release then
             mouse1press(); task.delay(0.05, mouse1release)
@@ -2107,6 +2119,15 @@ do
         hl.Parent = espGui
         d.highlight = hl
 
+        -- Target line
+        local tl = Instance.new("Frame")
+        tl.BackgroundColor3 = Color3.fromRGB(255,50,50)
+        tl.BorderSizePixel = 0
+        tl.AnchorPoint = Vector2.new(0, 0.5)
+        tl.Visible = false
+        tl.Parent = espGui
+        d.targetLine = tl
+
         _espData[p] = d
     end
 
@@ -2119,6 +2140,7 @@ do
         pcall(function() d.distLabel:Destroy() end)
         pcall(function() d.tracer:Destroy() end)
         pcall(function() d.highlight:Destroy() end)
+        pcall(function() d.targetLine:Destroy() end)
         _espData[p] = nil
     end
 
@@ -2130,6 +2152,7 @@ do
         d.distLabel.Visible  = false
         d.tracer.Visible     = false
         d.highlight.Enabled  = false
+        d.targetLine.Visible = false
     end
 
     -- Draw a box using 4 line frames
@@ -2313,6 +2336,64 @@ do
                 d.highlight.Enabled = false
             end
 
+            -- Target line (R6)
+            if flags["tl_enabled"] then
+                local tlMaxDist = flags["tl_maxdist"] or 800
+                local tlClosest = flags["tl_closest"] ~= false
+                -- skip if closest-only and this isn't the closest enemy
+                local skip = false
+                if tlClosest then
+                    local partName = flags["tl_part"] or "Head"
+                    local closest = getClosestEnemy and getClosestEnemy(partName, tlMaxDist)
+                    if not closest or closest.player ~= p then skip = true end
+                end
+                if not skip and dist <= (flags["tl_maxdist"] or 800) then
+                    local partName = flags["tl_part"] or "Head"
+                    -- R6 part name map
+                    local R6_MAP = {
+                        ["Head"]="Head", ["Torso"]="Torso",
+                        ["Left Arm"]="Left Arm", ["Right Arm"]="Right Arm",
+                        ["Left Leg"]="Left Leg", ["Right Leg"]="Right Leg",
+                    }
+                    local part = char:FindFirstChild(R6_MAP[partName] or partName)
+                    if part then
+                        local sp, onSc = cam:WorldToViewportPoint(part.Position)
+                        if onSc and sp.Z > 0 then
+                            local tx, ty = sp.X, sp.Y
+                            local tlOrigin = flags["tl_origin"] or "Bottom"
+                            local ox, oy
+                            if tlOrigin == "Center" then
+                                ox, oy = cam.ViewportSize.X/2, cam.ViewportSize.Y/2
+                            elseif tlOrigin == "Mouse" then
+                                local mp = UserInputService:GetMouseLocation()
+                                ox, oy = mp.X, mp.Y
+                            else
+                                ox, oy = cam.ViewportSize.X/2, cam.ViewportSize.Y
+                            end
+                            local dx, dy = tx-ox, ty-oy
+                            local len = math.sqrt(dx*dx+dy*dy)
+                            if len >= 1 then
+                                local col = flags["tl_col"] or Color3.fromRGB(255,50,50)
+                                d.targetLine.Position         = UDim2.fromOffset(ox, oy)
+                                d.targetLine.Size             = UDim2.fromOffset(len, 1)
+                                d.targetLine.Rotation         = math.deg(math.atan2(dy, dx))
+                                d.targetLine.BackgroundColor3 = col
+                                d.targetLine.Visible          = true
+                            else
+                                d.targetLine.Visible = false
+                            end
+                        else
+                            d.targetLine.Visible = false
+                        end
+                    else
+                        d.targetLine.Visible = false
+                    end
+                else
+                    d.targetLine.Visible = false
+                end
+            else
+                d.targetLine.Visible = false
+            end
         end
 
         -- Clean up left players
@@ -2358,35 +2439,6 @@ do
     local _origCamType = nil
     local _origCamSubj = nil
 
-    local _fcBV, _fcBG = nil, nil
-    local function freezeChar(on)
-        local char = LocalPlayer.Character; if not char then return end
-        local root = char:FindFirstChild("HumanoidRootPart")
-        local hum  = char:FindFirstChildOfClass("Humanoid")
-        if not root then return end
-        if on then
-            if hum then hum.PlatformStand = true end
-            if not _fcBV then
-                _fcBV = Instance.new("BodyVelocity")
-                _fcBV.Velocity = Vector3.zero
-                _fcBV.MaxForce = Vector3.new(1e5,1e5,1e5)
-                _fcBV.P = 1e4
-                _fcBV.Parent = root
-            end
-            if not _fcBG then
-                _fcBG = Instance.new("BodyGyro")
-                _fcBG.CFrame = root.CFrame
-                _fcBG.MaxTorque = Vector3.new(1e5,1e5,1e5)
-                _fcBG.P = 1e4
-                _fcBG.Parent = root
-            end
-        else
-            if hum then hum.PlatformStand = false end
-            if _fcBV then _fcBV:Destroy(); _fcBV = nil end
-            if _fcBG then _fcBG:Destroy(); _fcBG = nil end
-        end
-    end
-
     local function enableFreeCam()
         if _fcActive then return end
         _fcActive = true
@@ -2399,7 +2451,6 @@ do
         _fcYaw   = ry
         _fcPitch = rx
         Camera.CameraType = Enum.CameraType.Scriptable
-        freezeChar(true)
         -- Lock mouse
         UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
         -- Mouse delta -> yaw/pitch
@@ -2442,7 +2493,6 @@ do
         if _fcConn      then _fcConn:Disconnect();      _fcConn      = nil end
         if _fcInputConn then _fcInputConn:Disconnect(); _fcInputConn = nil end
         UserInputService.MouseBehavior = Enum.MouseBehavior.Default
-        freezeChar(false)
         Camera = workspace.CurrentCamera
         Camera.CameraType    = _origCamType or Enum.CameraType.Custom
         Camera.CameraSubject = _origCamSubj
@@ -2470,59 +2520,49 @@ end
 -- X-RAY
 -- ============================================================
 do
-    local _xrayParts = {} -- part -> original LocalTransparencyModifier
-    local _prevXray = false
+    local _xrayData = {} -- [player] = Highlight
 
-    local function getCharParts()
-        local set = {}
+    local function ensureXray(p)
+        if _xrayData[p] then return end
+        local hl = Instance.new("Highlight")
+        hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+        hl.FillTransparency = 0.5
+        hl.OutlineTransparency = 0
+        hl.Enabled = false
+        hl.Parent = game:GetService("CoreGui")
+        _xrayData[p] = hl
+    end
+
+    local function removeXray(p)
+        local hl = _xrayData[p]
+        if hl then pcall(function() hl:Destroy() end); _xrayData[p] = nil end
+    end
+
+    trackConnection(RunService.Heartbeat:Connect(function()
+        local flags = ApexEngine.Flags
+        local enabled = flags["m_xray"] == true
+        local col = flags["m_xray_col"] or Color3.fromRGB(255, 80, 200)
         for _, p in ipairs(Players:GetPlayers()) do
-            if p.Character then
-                for _, v in ipairs(p.Character:GetDescendants()) do
-                    if v:IsA("BasePart") then set[v] = true end
-                end
+            if p == LocalPlayer then continue end
+            ensureXray(p)
+            local hl = _xrayData[p]
+            local char = p.Character
+            if enabled and char then
+                hl.Adornee = char
+                hl.FillColor = col
+                hl.OutlineColor = col
+                hl.Enabled = true
+            else
+                hl.Enabled = false
             end
         end
-        local char = LocalPlayer.Character
-        if char then
-            for _, v in ipairs(char:GetDescendants()) do
-                if v:IsA("BasePart") then set[v] = true end
-            end
+        -- clean up
+        for p in pairs(_xrayData) do
+            if not p.Parent then removeXray(p) end
         end
-        return set
-    end
-
-    local function applyXray()
-        local charParts = getCharParts()
-        for _, v in ipairs(workspace:GetDescendants()) do
-            if v:IsA("BasePart") and not charParts[v] then
-                if _xrayParts[v] == nil then
-                    _xrayParts[v] = v.LocalTransparencyModifier
-                end
-                v.LocalTransparencyModifier = (ApexEngine.Flags["m_xray_trans"] or 85) / 100
-            end
-        end
-    end
-
-    local function removeXray()
-        for part, orig in pairs(_xrayParts) do
-            pcall(function() part.LocalTransparencyModifier = orig end)
-        end
-        table.clear(_xrayParts)
-    end
-
-    local _xrayTick = 0
-    trackConnection(RunService.Heartbeat:Connect(function(dt)
-        local enabled = ApexEngine.Flags["m_xray"] == true
-        if enabled ~= _prevXray then
-            _prevXray = enabled
-            if not enabled then removeXray() end
-        end
-        if not enabled then return end
-        _xrayTick += dt
-        if _xrayTick < 0.5 then return end  -- re-scan every 0.5s for new parts
-        _xrayTick = 0
-        applyXray()
     end))
+
+    Players.PlayerRemoving:Connect(removeXray)
 end
 
 -- ============================================================
@@ -2711,24 +2751,28 @@ do
 end
 
 -- ============================================================
--- FIRE RATE CHANGER
+-- SPINBOT
 -- ============================================================
 do
-    local _frLastShot = 0
-    -- We gate rapid fire calls by the configured RPM interval.
-    -- The hook already fires the shot; we just suppress extra calls that come
-    -- in faster than the configured rate by tracking time between shots.
-    -- This works by hooking into the existing GunFire hook via a shared flag.
-    -- We expose _frCooldown so the GunFire hook can read it.
-    getgenv()._apexFRCooldown = 0
     trackConnection(RunService.Heartbeat:Connect(function()
         local flags = ApexEngine.Flags
-        if flags["fr_enabled"] then
-            local rpm = flags["fr_rpm"] or 600
-            getgenv()._apexFRCooldown = 60 / rpm
-        else
-            getgenv()._apexFRCooldown = 0
+        if not flags["spinbot"] then return end
+        local char = LocalPlayer.Character
+        if not char then return end
+        local root = char:FindFirstChild("HumanoidRootPart")
+        if not root then return end
+        local speed = (flags["spinbot_speed"] or 25) * 10
+        local yaw   = (os.clock() * speed) % 360
+        local pitch = 0
+        local mode  = flags["spinbot_pitch"] or "Normal"
+        if mode == "Down" then
+            pitch = -1.3089969389957472
+        elseif mode == "Jitter" then
+            pitch = math.rad(math.random() > 0.5 and 65 or -75)
         end
+        root.CFrame = CFrame.new(root.Position)
+            * CFrame.Angles(0, math.rad(yaw), 0)
+            * CFrame.Angles(pitch, 0, 0)
     end))
 end
 
@@ -2937,8 +2981,7 @@ do
     local _origWalkSpeed = nil
     trackConnection(RunService.Heartbeat:Connect(function()
         local flags = ApexEngine.Flags
-        local active = flags["m_omnisprint"] or flags["_crouch_held"]
-        if not active then
+        if not flags["m_omnisprint"] then
             if _origWalkSpeed then
                 local char = LocalPlayer.Character
                 local hum  = char and char:FindFirstChildOfClass("Humanoid")
@@ -2951,7 +2994,11 @@ do
         local hum  = char and char:FindFirstChildOfClass("Humanoid")
         if not hum or hum.Health <= 0 then return end
         if not _origWalkSpeed then _origWalkSpeed = hum.WalkSpeed end
-        hum.WalkSpeed = 16 + (flags["m_omnisprint_bonus"] or 0)
+        if hum.MoveDirection.Magnitude > 0.05 then
+            hum.WalkSpeed = 16 + (flags["m_omnisprint_bonus"] or 0)
+        else
+            hum.WalkSpeed = _origWalkSpeed
+        end
     end))
 end
 
