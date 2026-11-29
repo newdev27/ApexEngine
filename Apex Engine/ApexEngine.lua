@@ -966,22 +966,29 @@ local ConfigTab  = Window:AddTab("Configs", Icons.config)
 -- ============================================================
 local CombatPage = CombatTab:AddSubtab("Main")
 
-local abG = CombatPage:AddGroup("Aimbot", Icons.mouse, "Left", 340)
-registerWidget("ab_enabled", abG:AddCheckbox({ Name="Enabled",      Default=false, Flag="ab_enabled" }))
-abG:AddKeybind({  Name="Aimbot Key",   Default=Enum.KeyCode.E, Flag="ab_key" })
-abG:AddDropdown({ Name="Aim Part",     Items={"Head","Torso","Left Arm","Right Arm","Left Leg","Right Leg"}, Default="Head", Flag="ab_part" })
-registerWidget("ab_fov",      abG:AddSlider({   Name="FOV",          Min=10,Max=500,Default=80,Suffix="px",Flag="ab_fov" }))
-registerWidget("ab_maxdist",  abG:AddSlider({   Name="Max Distance", Min=50,Max=2000,Default=1000,Suffix="m",Flag="ab_maxdist" }))
-registerWidget("ab_predict",  abG:AddCheckbox({ Name="Prediction",   Default=true,  Flag="ab_predict" }))
-registerWidget("ab_smooth",   abG:AddSlider({   Name="Smoothness",   Min=1, Max=50, Default=10, Flag="ab_smooth" }))
+local abG = CombatPage:AddGroup("Aimbot", Icons.mouse, "Left", 404)
+registerWidget("ab_enabled",     abG:AddCheckbox({ Name="Enabled",        Default=false, Flag="ab_enabled" }))
+abG:AddKeybind({  Name="Aimbot Key",     Default=Enum.KeyCode.E, Flag="ab_key" })
+registerWidget("ab_part",        abG:AddDropdown({ Name="Aim Part",       Items={"Head","Torso","Left Arm","Right Arm","Left Leg","Right Leg"}, Default="Head", Flag="ab_part" }))
+registerWidget("ab_fov",         abG:AddSlider({   Name="FOV",            Min=10,Max=500,Default=80,Suffix="px",Flag="ab_fov" }))
+registerWidget("ab_maxdist",     abG:AddSlider({   Name="Max Distance",   Min=50,Max=2000,Default=1000,Suffix="m",Flag="ab_maxdist" }))
+registerWidget("ab_predict",     abG:AddCheckbox({ Name="Prediction",     Default=true,  Flag="ab_predict" }))
+registerWidget("ab_smooth",      abG:AddSlider({   Name="Smoothness",     Min=1, Max=50, Default=10, Flag="ab_smooth" }))
+abG:AddSeparator()
+registerWidget("sa_enabled",     abG:AddCheckbox({ Name="Silent Aim",     Default=false, Flag="sa_enabled" }))
+registerWidget("sa_part",        abG:AddDropdown({ Name="SA Part",        Items={"Head","Torso","Left Arm","Right Arm","Left Leg","Right Leg"}, Default="Head", Flag="sa_part" }))
+registerWidget("sa_fov",         abG:AddSlider({   Name="SA FOV",         Min=10,Max=999,Default=999,Suffix="px",Flag="sa_fov" }))
+registerWidget("sa_fov_show",    abG:AddCheckbox({ Name="Show SA FOV",    Default=true,  Flag="sa_fov_show" }))
+registerWidget("sa_predict",     abG:AddCheckbox({ Name="SA Prediction",  Default=true,  Flag="sa_predict" }))
+registerWidget("sa_vischeck",    abG:AddCheckbox({ Name="SA Vis Check",    Default=true,  Flag="sa_vischeck" }))
+registerWidget("sa_bulletspeed", abG:AddSlider({   Name="Bullet Speed",   Min=200,Max=5000,Default=600,Suffix=" sps",Flag="sa_bulletspeed" }))
+registerWidget("ab_lag_comp",  abG:AddSlider({   Name="AB Lag Comp",   Min=0,   Max=250,  Default=50,   Suffix="ms",  Flag="ab_lag_comp" }))
+registerWidget("sa_lag_comp",  abG:AddSlider({   Name="SA Lag Comp",   Min=0,   Max=250,  Default=50,   Suffix="ms",  Flag="sa_lag_comp" }))
+registerWidget("sa_lead_accel",abG:AddCheckbox({ Name="Lead Accel",     Default=true, Flag="sa_lead_accel" }))
 
 local miscG = CombatPage:AddGroup("Misc", Icons.feather, "Right", 560)
 registerWidget("no_recoil",      miscG:AddCheckbox({ Name="No Recoil",      Default=false, Flag="no_recoil" }))
 registerWidget("no_spread",      miscG:AddCheckbox({ Name="No Spread",       Default=false, Flag="no_spread" }))
-miscG:AddSeparator()
-registerWidget("rapid_fire",     miscG:AddCheckbox({ Name="Rapid Fire",      Default=false, Flag="rapid_fire" }))
-registerWidget("rapid_fire_mult",miscG:AddSlider({   Name="RF Multiplier",   Min=2, Max=10, Default=3, Flag="rapid_fire_mult" }))
-miscG:AddSeparator()
 registerWidget("always_headshot",miscG:AddCheckbox({ Name="Always Headshot", Default=false, Flag="always_headshot" }))
 registerWidget("instant_bullet", miscG:AddCheckbox({ Name="Instant Bullet",  Default=false, Flag="instant_bullet" }))
 miscG:AddSeparator()
@@ -1341,11 +1348,11 @@ do
     -- keyFlag = nil means the key is fixed/display-only
     local KB_ENTRIES = {
         { flag="ab_enabled",         label="Aimbot",        keyFlag="ab_key" },
+        { flag="sa_enabled",         label="Silent Aim",    keyFlag=nil },
         { flag="tb_enabled",         label="Triggerbot",    keyFlag="tb_key" },
         { flag="esp_enabled",        label="ESP",           keyFlag=nil },
         { flag="no_recoil",          label="No Recoil",     keyFlag=nil },
         { flag="no_spread",          label="No Spread",     keyFlag=nil },
-        { flag="rapid_fire",         label="Rapid Fire",    keyFlag=nil },
         { flag="always_headshot",    label="Always HS",     keyFlag=nil },
         { flag="instant_bullet",     label="Instant Bullet",keyFlag=nil },
         { flag="fr_enabled",         label="Fire Rate",     keyFlag=nil },
@@ -1488,11 +1495,11 @@ do
     -- { flag, label, onText, offText }
     local NOTICE_FLAGS = {
         { flag="ab_enabled",        label="Aimbot" },
+        { flag="sa_enabled",        label="Silent Aim" },
         { flag="tb_enabled",        label="Triggerbot" },
         { flag="esp_enabled",       label="ESP" },
         { flag="no_recoil",         label="No Recoil" },
         { flag="no_spread",         label="No Spread" },
-        { flag="rapid_fire",        label="Rapid Fire" },
         { flag="always_headshot",   label="Always Headshot" },
         { flag="instant_bullet",    label="Instant Bullet" },
         { flag="fr_enabled",        label="Fire Rate Changer" },
@@ -1613,10 +1620,10 @@ local wmLabel = Label({ Text="APEX ENGINE  |  "..GAME_NAME.."  |  0:00  |  0 fps
 local _wmStart = os.clock()
 local _wmFrames = 0
 local _wmFpsSample = _wmStart
-RunService.RenderStepped:Connect(function() _wmFrames+=1 end)
+trackConnection(RunService.RenderStepped:Connect(function() _wmFrames+=1 end))
 
 local _hbTick = 0
-RunService.Heartbeat:Connect(function(dt)
+trackConnection(RunService.Heartbeat:Connect(function(dt)
     local flags = ApexEngine.Flags
     _hbTick += dt
     if _hbTick < 0.1 then return end
@@ -1671,7 +1678,7 @@ RunService.Heartbeat:Connect(function(dt)
 
     -- ── Player ───────────────────────────────────────────
     -- (Omni Sprint handled in dedicated block below)
-end)
+end))
 
 -- ============================================================
 -- WORLD: persistent watchers
@@ -1998,19 +2005,23 @@ do
 
     local _visParamsAim = RaycastParams.new()
     _visParamsAim.FilterType = Enum.RaycastFilterType.Exclude
-    local function isEnemyVisible(e)
-        local char = e.char
-        local torso = char:FindFirstChild("Torso") or char:FindFirstChild("HumanoidRootPart")
-        if not torso then return false end
+    local function isPartVisible(char, targetPart)
+        local part = targetPart or char:FindFirstChild("Head") or char:FindFirstChild("Torso") or char:FindFirstChild("HumanoidRootPart")
+        if not part then return false end
         local cam = workspace.CurrentCamera
         _visParamsAim.FilterDescendantsInstances = { LocalPlayer.Character, char }
-        local hit = workspace:Raycast(cam.CFrame.Position, torso.Position - cam.CFrame.Position, _visParamsAim)
+        local hit = workspace:Raycast(cam.CFrame.Position, part.Position - cam.CFrame.Position, _visParamsAim)
         return hit == nil
     end
 
+    local function isEnemyVisible(e, partName)
+        local part = partName and getAimPart(e.char, partName) or nil
+        return isPartVisible(e.char, part)
+    end
+
     local function getClosestEnemy(partName, fovPx, maxWorldDist)
-        local bestVisible, bestVisibleDist = nil, math.huge
-        local bestAny, bestAnyDist = nil, math.huge
+        local bestVisible, bestVisibleScore = nil, math.huge
+        local bestAny, bestAnyScore = nil, math.huge
         local myRoot = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
         if not myRoot then return nil end
         for _, e in ipairs(getEnemies()) do
@@ -2018,14 +2029,12 @@ do
             if not part then continue end  -- skip if exact part missing, never fall back
             local worldDist = (part.Position - myRoot.Position).Magnitude
             if maxWorldDist and worldDist > maxWorldDist then continue end
-            if fovPx and fovPx < math.huge then
-                local sd = screenDist(part.Position)
-                if sd > fovPx then continue end
-            end
-            if isEnemyVisible(e) then
-                if worldDist < bestVisibleDist then bestVisibleDist = worldDist; bestVisible = e end
+            local sd = screenDist(part.Position)
+            if fovPx and fovPx < math.huge and sd > fovPx then continue end
+            if isPartVisible(e.char, part) then
+                if sd < bestVisibleScore then bestVisibleScore = sd; bestVisible = e end
             else
-                if worldDist < bestAnyDist then bestAnyDist = worldDist; bestAny = e end
+                if sd < bestAnyScore then bestAnyScore = sd; bestAny = e end
             end
         end
         return bestVisible or bestAny
@@ -2044,25 +2053,99 @@ do
         return false
     end
 
-    -- Smoothed per-target velocity to reduce jitter from network interpolation
-    local _velSmooth = {} -- [player] = smoothed velocity
-    local function getSmoothedVel(root)
-        local p = root.Parent and Players:FindFirstChild(root.Parent.Name)
-        if not p then return root.AssemblyLinearVelocity end
-        local raw = root.AssemblyLinearVelocity
-        local prev = _velSmooth[p]
-        if not prev then _velSmooth[p] = raw; return raw end
-        local smoothed = prev:Lerp(raw, 0.35)
-        _velSmooth[p] = smoothed
-        return smoothed
+    -- Motion history + RTT lag tracker for lead & lag compensation
+    local _motionHist = {} -- [player] = { lastPos, lastVel, smoothVel, smoothAccel, lastT }
+    local _smoothedPing = 0
+
+    Players.PlayerRemoving:Connect(function(p)
+        _motionHist[p] = nil
+    end)
+
+    local function getLagSeconds(flagName, defaultMs)
+        local rawPing = 0
+        pcall(function() rawPing = LocalPlayer:GetNetworkPing() end)
+        if type(rawPing) ~= "number" or rawPing < 0 then rawPing = 0 end
+        _smoothedPing = (_smoothedPing == 0) and rawPing or (_smoothedPing + (rawPing - _smoothedPing) * 0.2)
+        local extraMs = ApexEngine.Flags[flagName]
+        if extraMs == nil then extraMs = defaultMs end
+        return math.clamp(_smoothedPing + (extraMs / 1000), 0, 0.65)
     end
 
-    local function predictPos(partPos, vel, originPos)
-        local bulletSpeed = ApexEngine.Flags["sa_bulletspeed"] or 2000
-        local dist = (partPos - originPos).Magnitude
-        local ping = math.min(LocalPlayer:GetNetworkPing(), 0.12)
-        local travelTime = dist / bulletSpeed
-        return partPos + vel * (travelTime + ping)
+    local function updateAndGetMotion(root)
+        local char = root and root.Parent
+        local plr = char and Players:GetPlayerFromCharacter(char)
+        local pos = root.Position
+        local vel = root.AssemblyLinearVelocity
+        local now = os.clock()
+
+        if not plr then
+            return vel, Vector3.zero
+        end
+
+        local h = _motionHist[plr]
+        if not h then
+            _motionHist[plr] = {
+                lastPos = pos,
+                lastVel = vel,
+                smoothVel = vel,
+                smoothAccel = Vector3.zero,
+                lastT = now,
+            }
+            return vel, Vector3.zero
+        end
+
+        local dt = now - h.lastT
+        if dt > 0.002 and dt < 0.25 then
+            local instVel = (pos - h.lastPos) / dt
+            local blendedVel = vel.Magnitude > 0.1 and vel:Lerp(instVel, 0.35) or instVel
+            -- Detect sudden vertical spike (jump/land): bypass lerp for Y axis
+            local velDeltaY = math.abs(blendedVel.Y - h.smoothVel.Y)
+            local lerpFactor = velDeltaY > 12 and 0.92 or 0.80
+            h.smoothVel = h.smoothVel:Lerp(blendedVel, lerpFactor)
+
+            local rawAccel = (h.smoothVel - h.lastVel) / dt
+            -- Higher clamp: sprinting direction changes can spike to ~600 studs/s²
+            if rawAccel.Magnitude > 600 then
+                rawAccel = rawAccel.Unit * 600
+            end
+            -- Faster accel tracking for jumps/sprints
+            h.smoothAccel = h.smoothAccel:Lerp(rawAccel, 0.40)
+            h.lastVel = h.smoothVel
+        end
+
+        h.lastPos = pos
+        h.lastT = now
+        return h.smoothVel, h.smoothAccel
+    end
+
+    local function getSmoothedVel(root)
+        local v = select(1, updateAndGetMotion(root))
+        return v
+    end
+
+    local function predictPos(partPos, vel, originPos, opts)
+        opts = opts or {}
+        local usePred = (opts.predictFlag and ApexEngine.Flags[opts.predictFlag]) ~= false
+        if not usePred then return partPos end
+
+        local bulletSpeed = math.max(ApexEngine.Flags["sa_bulletspeed"] or 600, 1)
+        local lagSec = getLagSeconds(opts.lagFlag or "sa_lag_comp", opts.defaultLagMs or 50)
+        local accel = opts.accel or Vector3.zero
+        local useAccel = (ApexEngine.Flags["sa_lead_accel"] ~= false) and (opts.allowAccel ~= false)
+
+        -- First pass: estimate travel time using current part position
+        local dist1 = (partPos - originPos).Magnitude
+        local t1 = dist1 / bulletSpeed + lagSec
+        local pred1 = partPos + vel * t1
+        if useAccel then pred1 = pred1 + accel * (0.5 * t1 * t1) end
+
+        -- Second pass: refine using predicted position distance (corrects for target movement)
+        local dist2 = (pred1 - originPos).Magnitude
+        local t2 = dist2 / bulletSpeed + lagSec
+        local pred2 = partPos + vel * t2
+        if useAccel then pred2 = pred2 + accel * (0.5 * t2 * t2) end
+
+        return pred2
     end
 
     -- ── FOV circle ────────────────────────────────────────────
@@ -2090,11 +2173,12 @@ do
 
     trackConnection(RunService.RenderStepped:Connect(function()
         local flags = ApexEngine.Flags
-        local showFov = flags["ab_enabled"] == true
-        if showFov then
+        local showAb = flags["ab_enabled"] == true
+        local showSa = flags["sa_enabled"] == true and (flags["sa_fov_show"] ~= false)
+        if showAb or showSa then
             local cam = workspace.CurrentCamera
             local vp  = cam.ViewportSize
-            local fov = flags["ab_fov"] or 80
+            local fov = showSa and (flags["sa_fov"] or 120) or (flags["ab_fov"] or 80)
             fovCircle.Position = UDim2.fromOffset(vp.X/2, vp.Y/2)
             fovCircle.Size     = UDim2.fromOffset(fov*2, fov*2)
             fovCircle.Visible  = true
@@ -2154,7 +2238,7 @@ do
         local len = math.sqrt(dx*dx + dy*dy)
         if len < 2 then return end
         local line = Instance.new("Frame")
-        line.BackgroundColor3 = ApexEngine.Flags["tracer_col"] or Color3.fromRGB(255,80,80)
+        line.BackgroundColor3 = ApexEngine.Flags["esp_tracer_col"] or Color3.fromRGB(255,80,80)
         line.BackgroundTransparency = 0.15
         line.BorderSizePixel = 0
         line.AnchorPoint = Vector2.new(0, 0.5)
@@ -2166,9 +2250,7 @@ do
         game:GetService("Debris"):AddItem(line, 0.25)
     end
 
-    local _rapidFireActive = false
     local _frLastFired = 0
-
     local _saHooked = false
     trackConnection(RunService.Heartbeat:Connect(function()
         if _saHooked or not GunFire or not hookfunction then return end
@@ -2185,11 +2267,46 @@ do
                 if now - _frLastFired < frCooldown then return end
                 _frLastFired = now
             end
+
             local origin = (typeof(args[1]) == "Vector3") and args[1] or workspace.CurrentCamera.CFrame.Position
-            -- Use camera position for direction math (muzzle pos used for muzzle teleport only)
             local camOrigin = workspace.CurrentCamera.CFrame.Position
 
-            -- Aimbot: consume the locked position written by RenderStepped this frame
+            -- Silent Aim with Lead & Lag Compensation
+            if flags["sa_enabled"] then
+                local saPartName = flags["sa_part"] or "Head"
+                local saFov      = flags["sa_fov"] or 999
+                local saMaxDist  = flags["ab_maxdist"] or 1000
+                local visOnly    = flags["sa_vischeck"] ~= false
+                -- Use math.huge FOV so SA always finds a target regardless of crosshair position
+                local saTarget   = getClosestEnemy(saPartName, saFov >= 999 and math.huge or saFov, saMaxDist)
+                if saTarget then
+                    local saPart = getAimPart(saTarget.char, saPartName)
+                    -- Fallback to Torso then HumanoidRootPart if exact part missing
+                    if not saPart then
+                        saPart = saTarget.char:FindFirstChild("Torso") or saTarget.root
+                    end
+                    if saPart and (not visOnly or isPartVisible(saTarget.char, saPart)) then
+                        local muzzle = (typeof(args[1]) == "Vector3") and args[1] or camOrigin
+                        local vel, accel = updateAndGetMotion(saTarget.root)
+                        local saPos = predictPos(saPart.Position, vel, muzzle, {
+                            predictFlag = "sa_predict",
+                            lagFlag = "sa_lag_comp",
+                            defaultLagMs = 50,
+                            accel = accel,
+                        })
+                        local dir = saPos - muzzle
+                        if dir.Magnitude > 0.01 then
+                            args[3] = dir.Unit
+                        end
+                        if flags["bullet_tracers"] then
+                            task.spawn(drawBulletTracer, muzzle, saPos)
+                        end
+                        return orig(self, table.unpack(args))
+                    end
+                end
+            end
+
+            -- Aimbot shot redirection (uses frame-locked lead/lag-compensated _lockedAimPos)
             if flags["ab_enabled"] and isBindHeld(flags["ab_key"] or Enum.KeyCode.E) and not flags["sa_enabled"] then
                 if _lockedAimPos then
                     local muzzle = (typeof(args[1]) == "Vector3") and args[1] or camOrigin
@@ -2197,28 +2314,32 @@ do
                 end
             end
 
-            -- Always Headshot / Instant Bullet: find closest head (no FOV limit), redirect
-            if (flags["always_headshot"] or flags["instant_bullet"]) and not _rapidFireActive then
+            -- Always Headshot / Instant Bullet with Lead & Lag Compensation
+            if flags["always_headshot"] or flags["instant_bullet"] then
                 local cam = workspace.CurrentCamera
-                local bestDist, bestHead = math.huge, nil
-                for _, p in ipairs(Players:GetPlayers()) do
-                    if p ~= LocalPlayer and p.Character then
-                        local myClanId = flags["tc_enabled"] and LocalPlayer:GetAttribute("ClanId")
-                        if myClanId ~= nil and p:GetAttribute("ClanId") == myClanId then continue end
-                        local hum = p.Character:FindFirstChildOfClass("Humanoid")
-                        local head = p.Character:FindFirstChild("Head")
-                        if head and hum and hum.Health > 0 then
-                            local sp, onSc = cam:WorldToViewportPoint(head.Position)
-                            if onSc and sp.Z > 0 then
-                                local vp = cam.ViewportSize
-                                local d = (Vector2.new(sp.X, sp.Y) - Vector2.new(vp.X*0.5, vp.Y*0.5)).Magnitude
-                                if d < bestDist then bestDist = d; bestHead = head end
+                local bestDist, bestTarget = math.huge, nil
+                for _, e in ipairs(getEnemies()) do
+                    local head = e.char:FindFirstChild("Head")
+                    if head then
+                        local sp, onSc = cam:WorldToViewportPoint(head.Position)
+                        if onSc and sp.Z > 0 then
+                            local vp = cam.ViewportSize
+                            local d = (Vector2.new(sp.X, sp.Y) - Vector2.new(vp.X*0.5, vp.Y*0.5)).Magnitude
+                            if d < bestDist then
+                                bestDist = d
+                                bestTarget = { head = head, root = e.root }
                             end
                         end
                     end
                 end
-                if bestHead then
-                    local targetPos = bestHead.Position
+                if bestTarget then
+                    local vel, accel = updateAndGetMotion(bestTarget.root)
+                    local targetPos = predictPos(bestTarget.head.Position, vel, camOrigin, {
+                        predictFlag = "sa_predict",
+                        lagFlag = "sa_lag_comp",
+                        defaultLagMs = 75,
+                        accel = accel,
+                    })
                     if flags["instant_bullet"] then
                         if #args >= 1 and typeof(args[1]) == "Vector3" then args[1] = targetPos end
                         camOrigin = targetPos
@@ -2230,25 +2351,12 @@ do
                     if flags["bullet_tracers"] then
                         task.spawn(drawBulletTracer, origin, targetPos)
                     end
-                    if flags["rapid_fire"] and not _rapidFireActive then
-                        local result = orig(self, table.unpack(args))
-                        _rapidFireActive = true
-                        task.spawn(function()
-                            local extra = math.max(1, math.floor(flags["rapid_fire_mult"] or 3) - 1)
-                            for _ = 1, extra do
-                                task.wait()
-                                task.spawn(function() orig(self, table.unpack(args)) end)
-                            end
-                            _rapidFireActive = false
-                        end)
-                        return result
-                    end
                     return orig(self, table.unpack(args))
                 end
             end
 
             -- No Spread: force exact camera look direction (no random offset)
-            if flags["no_spread"] and not _rapidFireActive then
+            if flags["no_spread"] then
                 if #args >= 3 and typeof(args[3]) == "Vector3" then
                     args[3] = workspace.CurrentCamera.CFrame.LookVector
                 end
@@ -2262,21 +2370,6 @@ do
                 local hit = workspace:Raycast(camOrigin, args[3] * 900, params)
                 local endPos = hit and hit.Position or (camOrigin + args[3] * 900)
                 task.spawn(drawBulletTracer, camOrigin, endPos)
-            end
-
-            -- Rapid Fire standalone
-            if flags["rapid_fire"] and not _rapidFireActive then
-                local result = orig(self, table.unpack(args))
-                _rapidFireActive = true
-                task.spawn(function()
-                    local extra = math.max(1, math.floor(flags["rapid_fire_mult"] or 3) - 1)
-                    for _ = 1, extra do
-                        task.wait()
-                        task.spawn(function() orig(self, table.unpack(args)) end)
-                    end
-                    _rapidFireActive = false
-                end)
-                return result
             end
 
             return orig(self, table.unpack(args))
@@ -2316,9 +2409,13 @@ do
         local part = getAimPart(target.char, partName)
         if not part then return end
         local cam = workspace.CurrentCamera
-        local targetPos = flags["ab_predict"]
-            and predictPos(part.Position, getSmoothedVel(target.root), cam.CFrame.Position)
-            or  part.Position
+        local vel, accel = updateAndGetMotion(target.root)
+        local targetPos = predictPos(part.Position, vel, cam.CFrame.Position, {
+            predictFlag = "ab_predict",
+            lagFlag = "ab_lag_comp",
+            defaultLagMs = 50,
+            accel = accel,
+        })
         local sp, onScreen = cam:WorldToViewportPoint(targetPos)
         if not onScreen or sp.Z <= 0 then return end
         local smooth = math.clamp(1 - (flags["ab_smooth"] or 10) / 50, 0.02, 0.98)
@@ -3140,7 +3237,6 @@ end
 -- FIRE RATE CHANGER
 -- ============================================================
 do
-    local _frLastShot = 0
     -- We gate rapid fire calls by the configured RPM interval.
     -- The hook already fires the shot; we just suppress extra calls that come
     -- in faster than the configured rate by tracking time between shots.
