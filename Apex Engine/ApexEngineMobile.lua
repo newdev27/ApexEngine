@@ -1,40 +1,59 @@
 -- Project Apex | Mobile
 -- Re-execution safe: destroys any prior instance before starting.
+local function safeService(name)
+	local ok, svc = pcall(function() return game:GetService(name) end)
+	return ok and svc or nil
+end
+
+local Players          = safeService("Players")
+local RunService       = safeService("RunService")
+local TweenService     = safeService("TweenService")
+local UserInputService = safeService("UserInputService")
+local Lighting         = safeService("Lighting")
+local HttpService      = safeService("HttpService")
+local LocalPlayer      = Players and (Players.LocalPlayer or (function()
+	local ok, sig = pcall(function() return Players:GetPropertyChangedSignal("LocalPlayer") end)
+	if ok and sig and sig.Wait then pcall(function() sig:Wait() end) end
+	return Players.LocalPlayer
+end)())
+
 do
 	local _toClean = {"ApexMobileUI", "ApexMobileKey", "ApexMobileLoader", "ApexMobileWM", "ApexMobileESP", "ApexMobileWorldESP", "ApexMobileCH"}
-	local _cg = game:GetService("CoreGui")
-	for _, n in ipairs(_toClean) do
-		local old = _cg:FindFirstChild(n)
-		if old then pcall(function() old:Destroy() end) end
-	end
-	local _lp = game:GetService("Players").LocalPlayer
-	if _lp then
-		local _pgui = _lp:FindFirstChildOfClass("PlayerGui")
-		if _pgui then
-			for _, n in ipairs(_toClean) do
-				local old = _pgui:FindFirstChild(n)
-				if old then pcall(function() old:Destroy() end) end
-			end
+	local _cg = safeService("CoreGui")
+	if _cg then
+		for _, n in ipairs(_toClean) do
+			pcall(function()
+				local old = _cg:FindFirstChild(n)
+				if old then old:Destroy() end
+			end)
 		end
+	end
+	if LocalPlayer then
+		pcall(function()
+			local _pgui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
+			if _pgui then
+				for _, n in ipairs(_toClean) do
+					local old = _pgui:FindFirstChild(n)
+					if old then old:Destroy() end
+				end
+			end
+		end)
 	end
 end
 
-local _env = (getgenv and getgenv()) or _G
+local _env = nil
+pcall(function()
+	if type(getgenv) == "function" then
+		_env = getgenv()
+	end
+end)
 if type(_env) ~= "table" then _env = _G end
 
 if _env.ApexMobileUnload then
 	pcall(_env.ApexMobileUnload)
 end
 
-_env.apexengine_mobile_loaded = true
-
-local Players          = game:GetService("Players")
-local RunService       = game:GetService("RunService")
-local TweenService     = game:GetService("TweenService")
-local UserInputService = game:GetService("UserInputService")
-local Lighting         = game:GetService("Lighting")
-local HttpService      = game:GetService("HttpService")
-local LocalPlayer      = Players.LocalPlayer
+pcall(function() _env.apexengine_mobile_loaded = true end)
 
 local _conn = {}
 local _guis = {}
@@ -50,15 +69,40 @@ local function sc(px)
 end
 
 local function GetGui()
-	local ok, h = pcall(function() return gethui and gethui() end)
+	local ok, h = pcall(function()
+		if type(gethui) == "function" then
+			return gethui()
+		end
+	end)
 	if ok and h then return h end
-	local ok2, c = pcall(function() return game:GetService("CoreGui") end)
-	if ok2 and c then
-		if pcall(function() local f = Instance.new("Folder"); f.Parent = c; f:Destroy() end) then
-			return c
+
+	local cg = safeService("CoreGui")
+	if cg then
+		local canUseCoreGui = pcall(function()
+			local f = Instance.new("Folder")
+			f.Name = "_ApexProbe"
+			f.Parent = cg
+			f:Destroy()
+		end)
+		if canUseCoreGui then
+			return cg
 		end
 	end
-	return LocalPlayer:WaitForChild("PlayerGui")
+
+	if LocalPlayer then
+		local pg = LocalPlayer:FindFirstChildOfClass("PlayerGui")
+		if pg then return pg end
+		local okPg, waitedPg = pcall(function()
+			return LocalPlayer:WaitForChild("PlayerGui", 10)
+		end)
+		if okPg and waitedPg then return waitedPg end
+		local createdPg = Instance.new("PlayerGui")
+		createdPg.Name = "PlayerGui"
+		createdPg.Parent = LocalPlayer
+		return createdPg
+	end
+
+	return cg or _G
 end
 
 -- ── Brand Palette ─────────────────────────────────────────
@@ -79,15 +123,18 @@ local T = {
 }
 
 local function New(cls, props, kids)
-	local o = Instance.new(cls)
+	local okInst, o = pcall(Instance.new, cls)
+	if not okInst or not o then return nil end
 	for k, v in pairs(props or {}) do
-		if k ~= "Parent" then o[k] = v end
+		if k ~= "Parent" then
+			pcall(function() o[k] = v end)
+		end
 	end
 	for _, c in ipairs(kids or {}) do
-		c.Parent = o
+		if c then pcall(function() c.Parent = o end) end
 	end
 	if props and props.Parent then
-		o.Parent = props.Parent
+		pcall(function() o.Parent = props.Parent end)
 	end
 	if cls == "ScreenGui" then
 		_guis[#_guis + 1] = o
@@ -97,17 +144,25 @@ end
 
 local function Corner(r, p)
 	local c = New("UICorner", { CornerRadius = UDim.new(0, r) })
-	c.Parent = p
+	if c and p then
+		pcall(function() c.Parent = p end)
+	end
 	return c
 end
 
 local function Tween(o, t, props)
 	if not o or not o.Parent then return end
 	if t == 0 then
-		for k, v in pairs(props) do o[k] = v end
+		for k, v in pairs(props) do
+			pcall(function() o[k] = v end)
+		end
 		return
 	end
-	TweenService:Create(o, TweenInfo.new(t, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), props):Play()
+	if TweenService then
+		pcall(function()
+			TweenService:Create(o, TweenInfo.new(t, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), props):Play()
+		end)
+	end
 end
 
 -- ── GunFire Reference ─────────────────────────────────────
@@ -231,19 +286,31 @@ local ActiveKeyInfo = {
 
 local function getHWID()
 	local ok, id = pcall(function() return tostring(game:GetService("RbxAnalyticsService"):GetClientId()) end)
-	return (ok and id or "unknown") .. "_" .. tostring(LocalPlayer.UserId)
+	local uid = (LocalPlayer and LocalPlayer.UserId) or 0
+	return (ok and id or "unknown") .. "_" .. tostring(uid)
 end
 
 local function readFile(p)
-	if isfile and isfile(p) then
-		local ok, data = pcall(readfile, p)
-		if ok then return data end
+	if type(isfile) == "function" and type(readfile) == "function" then
+		local okExists, exists = pcall(isfile, p)
+		if okExists and exists then
+			local ok, data = pcall(readfile, p)
+			if ok then return data end
+		end
 	end
 end
 
 local function writeFile(p, d)
-	if writefile then
-		pcall(writefile, p, d)
+	if type(writefile) == "function" then
+		pcall(function()
+			if type(makefolder) == "function" then
+				local folder = p:match("^(.-)/[^/]+$")
+				if folder and folder ~= "" then
+					pcall(makefolder, folder)
+				end
+			end
+			writefile(p, d)
+		end)
 	end
 end
 
@@ -268,7 +335,8 @@ end
 local function fetchKeys()
 	local url = KEYS_URL .. "?t=" .. tostring(os.time())
 	local raw = nil
-	if type(game.HttpGet) == "function" then
+	local hasHttpGet, httpGetFn = pcall(function() return game.HttpGet end)
+	if hasHttpGet and type(httpGetFn) == "function" then
 		local ok, out = pcall(function() return game:HttpGet(url) end)
 		if ok and type(out) == "string" then raw = out end
 	elseif type(request) == "function" then
@@ -698,19 +766,28 @@ do
 
 	local savedKey = readFile(KEY_FILE)
 	local savedHwid = readFile(HWID_FILE)
-	if savedKey and savedKey ~= "" and savedHwid == getHWID() then
-		box.Text = savedKey
-		submitting = true
-		statusLbl.Text = "Checking saved key..."
+	if type(savedKey) == "string" and savedKey ~= "" and savedHwid == getHWID() then
+		pcall(function()
+			if box then box.Text = savedKey end
+			submitting = true
+			if statusLbl then
+				statusLbl.Text = "Checking saved key..."
+				statusLbl.TextColor3 = T.Dim
+			end
+		end)
 		task.spawn(function()
 			local ok, _, info = validateKey(savedKey)
-			if ok and info then
-				completeAuth(info)
-			else
-				statusLbl.Text = "Saved key needs verification."
-				statusLbl.TextColor3 = T.Dim
-				submitting = false
-			end
+			pcall(function()
+				if ok and info then
+					completeAuth(info)
+				else
+					if statusLbl then
+						statusLbl.Text = "Saved key needs verification."
+						statusLbl.TextColor3 = T.Dim
+					end
+					submitting = false
+				end
+			end)
 		end)
 	end
 
@@ -1465,7 +1542,7 @@ makeLabel("Platform", "Mobile")
 
 recCol = "Right"
 makeSep("User")
-makeLabel("Username", LocalPlayer.Name)
+makeLabel("Username", (LocalPlayer and LocalPlayer.Name) or "Unknown")
 makeLabel("Key Tier", ActiveKeyInfo.tier or "1 Day")
 
 do
@@ -1751,7 +1828,7 @@ end
 local _hooked = false
 local _frLastFired = 0
 track(RunService.Heartbeat:Connect(function()
-	if _unloaded or _hooked or not GunFire or not hookfunction then return end
+	if _unloaded or _hooked or not GunFire or type(hookfunction) ~= "function" then return end
 	_hooked = true
 	local orig = GunFire.FireServer
 	local wrapFn = newcclosure or function(f) return f end
@@ -1779,7 +1856,7 @@ track(RunService.Heartbeat:Connect(function()
 					local dir = head.Position - origin
 					if dir.Magnitude > 0.01 then
 						args[3] = dir.Unit
-						return orig(self, table.unpack(args))
+						return orig(self, (table.unpack or unpack)(args))
 					end
 				end
 			end
@@ -1791,7 +1868,7 @@ track(RunService.Heartbeat:Connect(function()
 			end
 		end
 
-		return orig(self, table.unpack(args))
+		return orig(self, (table.unpack or unpack)(args))
 	end))
 end))
 
@@ -2325,14 +2402,17 @@ end
 -- ══════════════════════════════════════════════════════════
 -- LIGHTING
 -- ══════════════════════════════════════════════════════════
-local _origLighting = {
-	Brightness = Lighting.Brightness,
-	Ambient = Lighting.Ambient,
-	OutdoorAmbient = Lighting.OutdoorAmbient,
-	FogEnd = Lighting.FogEnd,
-	FogStart = Lighting.FogStart,
-	GlobalShadows = Lighting.GlobalShadows,
-}
+local _origLighting = {}
+pcall(function()
+	_origLighting = {
+		Brightness = Lighting.Brightness,
+		Ambient = Lighting.Ambient,
+		OutdoorAmbient = Lighting.OutdoorAmbient,
+		FogEnd = Lighting.FogEnd,
+		FogStart = Lighting.FogStart,
+		GlobalShadows = Lighting.GlobalShadows,
+	}
+end)
 do
 	local prevFB, prevFog = false, false
 	local _lTick = 0
