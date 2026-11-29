@@ -1662,9 +1662,12 @@ RunService.Heartbeat:Connect(function(dt)
         bloom.Enabled = flags["w_bloom"] == true
         if bloom.Enabled then bloom.Intensity=(flags["w_bloom_int"] or 40)/100*2 end
     end
-    -- No grass (force every tick so terrain can't re-enable it)
+    -- No grass
     local terrain = workspace:FindFirstChildOfClass("Terrain")
-    if terrain then terrain.Decoration = flags["w_nograss"] ~= true end
+    if terrain then
+        local want = flags["w_nograss"] ~= true
+        if terrain.Decoration ~= want then terrain.Decoration = want end
+    end
 
     -- ── Player ───────────────────────────────────────────
     -- (Omni Sprint handled in dedicated block below)
@@ -1724,6 +1727,18 @@ do
         _prevTime = flags["w_forcetime"] == true
     end))
 
+    -- No grass: also hook terrain.Changed so the game can't re-enable it while flag is on
+    do
+        local terrain = workspace:FindFirstChildOfClass("Terrain")
+        if terrain then
+            trackConnection(terrain:GetPropertyChangedSignal("Decoration"):Connect(function()
+                if ApexEngine.Flags["w_nograss"] == true and terrain.Decoration == true then
+                    terrain.Decoration = false
+                end
+            end))
+        end
+    end
+
     -- No Trees: unparent existing + watch ChildAdded
     local _noTreesConn = nil
 
@@ -1734,20 +1749,38 @@ do
         end
     end
 
+    local function hideLeaves(v)
+        -- hide direct Leaves child or any Leaves nested inside
+        local leaves = v:FindFirstChild("Leaves")
+        if leaves then hideObj(leaves) end
+        -- also catch Leaves added later as descendants
+        for _, desc in ipairs(v:GetDescendants()) do
+            if desc.Name == "Leaves" and desc:IsA("BasePart") or desc:IsA("MeshPart") or desc:IsA("UnionOperation") or desc:IsA("Model") then
+                hideObj(desc)
+            end
+        end
+    end
+
     local function applyNoTrees(enabled)
         if enabled then
             local sh = workspace:FindFirstChild("SpawnedHarvestables")
             if sh then
                 for _,v in ipairs(sh:GetChildren()) do
-                    local leaves = v:FindFirstChild("Leaves")
-                    if leaves then hideObj(leaves) end
+                    hideLeaves(v)
                 end
                 if not _noTreesConn then
                     _noTreesConn = sh.ChildAdded:Connect(function(v)
                         if not ApexEngine.Flags["w_notrees"] then return end
+                        -- wait a frame for the tree to fully load its children
                         task.defer(function()
-                            local leaves = v:FindFirstChild("Leaves")
-                            if leaves then hideObj(leaves) end
+                            hideLeaves(v)
+                            -- also watch for late-added Leaves on this specific tree
+                            v.DescendantAdded:Connect(function(desc)
+                                if not ApexEngine.Flags["w_notrees"] then return end
+                                if desc.Name == "Leaves" then
+                                    task.defer(function() hideObj(desc) end)
+                                end
+                            end)
                         end)
                     end)
                 end
@@ -1888,11 +1921,13 @@ do
                     if pos and myRoot and (pos - myRoot.Position).Magnitude <= maxDist then
                         local kind = obj.Name
                         local col, show
-                        if kind == "Turret"     and flags["wesp_turrets"]    then col = Color3.fromRGB(244,63,94);   show = true
-                        elseif kind == "Storage" and flags["wesp_storage"]   then col = Color3.fromRGB(245,158,11);  show = true
-                        elseif kind == "Bed"     and flags["wesp_beds"]      then col = Color3.fromRGB(99,102,241);  show = true
+                        local isStorage = kind == "LargeBox" or kind == "SmallBox" or kind == "ModularContainer"
+                        local isBed     = kind == "RespawnPad"
+                        if kind == "Turret"       and flags["wesp_turrets"]    then col = Color3.fromRGB(244,63,94);   show = true
+                        elseif isStorage           and flags["wesp_storage"]   then col = Color3.fromRGB(245,158,11);  show = true
+                        elseif isBed               and flags["wesp_beds"]      then col = Color3.fromRGB(99,102,241);  show = true
                         elseif kind == "Barricade" and flags["wesp_barricades"] then col = Color3.fromRGB(168,85,247); show = true
-                        elseif flags["wesp_other"] then col = Color3.fromRGB(180,180,180); show = true end
+                        elseif flags["wesp_other"] and not (kind=="Turret" or isStorage or isBed or kind=="Barricade") then col = Color3.fromRGB(180,180,180); show = true end
                         if show then
                             local id = "dep_" .. obj:GetDebugId()
                             drawn[id] = true
@@ -2157,9 +2192,8 @@ do
             -- Aimbot: consume the locked position written by RenderStepped this frame
             if flags["ab_enabled"] and isBindHeld(flags["ab_key"] or Enum.KeyCode.E) and not flags["sa_enabled"] then
                 if _lockedAimPos then
-                    local dist = (_lockedAimPos - camOrigin).Magnitude
-                    if dist <= 80 then args[1] = _lockedAimPos end
-                    args[3] = (_lockedAimPos - camOrigin).Unit
+                    local muzzle = (typeof(args[1]) == "Vector3") and args[1] or camOrigin
+                    args[3] = (_lockedAimPos - muzzle).Unit
                 end
             end
 
@@ -2287,9 +2321,9 @@ do
             or  part.Position
         local sp, onScreen = cam:WorldToViewportPoint(targetPos)
         if not onScreen or sp.Z <= 0 then return end
-        local smooth = math.clamp((flags["ab_smooth"] or 10) / 50, 0.01, 1)
+        local smooth = math.clamp(1 - (flags["ab_smooth"] or 10) / 50, 0.02, 0.98)
         local w = cam.CFrame
-        cam.CFrame = w:Lerp(CFrame.lookAt(w.Position, targetPos), math.clamp(1 - smooth, 0.01, 0.99))
+        cam.CFrame = w:Lerp(CFrame.lookAt(w.Position, targetPos), smooth)
         -- Lock for this frame so the GunFire hook uses the exact same target + position
         _lockedTarget   = target
         _lockedAimPos   = targetPos
@@ -2389,7 +2423,18 @@ do
         local spBot,  onB = cam:WorldToViewportPoint(Vector3.new(root.Position.X, botY, root.Position.Z))
         if (not onT and not onB) or (spTop.Z <= 0 and spBot.Z <= 0) then return nil end
         local h = math.abs(spTop.Y - spBot.Y)
-        local w = h * 0.45  -- R6 aspect ratio approximation
+        -- Project left/right shoulder width for accurate box width
+        local larm = char:FindFirstChild("Left Arm") or char:FindFirstChild("LeftUpperArm")
+        local rarm = char:FindFirstChild("Right Arm") or char:FindFirstChild("RightUpperArm")
+        local midY = (spTop.Y + spBot.Y) * 0.5
+        local w
+        if larm and rarm then
+            local spL = cam:WorldToViewportPoint(larm.Position + Vector3.new(-larm.Size.X * 0.5, 0, 0))
+            local spR = cam:WorldToViewportPoint(rarm.Position + Vector3.new( rarm.Size.X * 0.5, 0, 0))
+            w = math.max(math.abs(spR.X - spL.X) * 0.5, h * 0.3)
+        else
+            w = h * 0.35
+        end
         local cx = (spTop.X + spBot.X) * 0.5
         local minY = math.min(spTop.Y, spBot.Y)
         return cx - w, minY, cx + w, minY + h
