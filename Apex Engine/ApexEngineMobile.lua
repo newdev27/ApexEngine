@@ -19,11 +19,14 @@ do
 	end
 end
 
-if getgenv().ApexMobileUnload then
-	pcall(getgenv().ApexMobileUnload)
+local _env = (getgenv and getgenv()) or _G
+if type(_env) ~= "table" then _env = _G end
+
+if _env.ApexMobileUnload then
+	pcall(_env.ApexMobileUnload)
 end
 
-getgenv().apexengine_mobile_loaded = true
+_env.apexengine_mobile_loaded = true
 
 local Players          = game:GetService("Players")
 local RunService       = game:GetService("RunService")
@@ -263,12 +266,24 @@ local function verifyChecksum(k)
 end
 
 local function fetchKeys()
-	local ok, res = pcall(function()
-		return HttpService:JSONDecode(game:HttpGet(KEYS_URL .. "?t=" .. tostring(os.time())))
-	end)
-	if ok and res and res.keys then
+	local url = KEYS_URL .. "?t=" .. tostring(os.time())
+	local raw = nil
+	if type(game.HttpGet) == "function" then
+		local ok, out = pcall(function() return game:HttpGet(url) end)
+		if ok and type(out) == "string" then raw = out end
+	elseif type(request) == "function" then
+		local ok, resp = pcall(function() return request({ Url = url, Method = "GET" }) end)
+		if ok and type(resp) == "table" and type(resp.Body) == "string" then raw = resp.Body end
+	elseif type(http_request) == "function" then
+		local ok, resp = pcall(function() return http_request({ Url = url, Method = "GET" }) end)
+		if ok and type(resp) == "table" and type(resp.Body) == "string" then raw = resp.Body end
+	end
+	if not raw or raw == "" then return nil end
+	local ok, res = pcall(function() return HttpService:JSONDecode(raw) end)
+	if ok and type(res) == "table" and type(res.keys) == "table" then
 		return res.keys
 	end
+	return nil
 end
 
 local function resolveTierLabel(k, entry)
@@ -1558,8 +1573,8 @@ makeButton("Hide / Show Panel", function()
 	if togglePanel then togglePanel() end
 end)
 makeButton("Unload Script", function()
-	if getgenv().ApexMobileUnload then
-		getgenv().ApexMobileUnload()
+	if _env.ApexMobileUnload then
+		_env.ApexMobileUnload()
 	end
 end)
 
@@ -1739,7 +1754,8 @@ track(RunService.Heartbeat:Connect(function()
 	if _unloaded or _hooked or not GunFire or not hookfunction then return end
 	_hooked = true
 	local orig = GunFire.FireServer
-	hookfunction(orig, newcclosure(function(self, ...)
+	local wrapFn = newcclosure or function(f) return f end
+	hookfunction(orig, wrapFn(function(self, ...)
 		if _unloaded then return orig(self, ...) end
 		local args = { ... }
 		if Flags.fr_enabled then
@@ -2891,7 +2907,7 @@ end
 -- ══════════════════════════════════════════════════════════
 -- CLEAN MOBILE UNLOAD HANDLER
 -- ══════════════════════════════════════════════════════════
-getgenv().ApexMobileUnload = function()
+_env.ApexMobileUnload = function()
 	if _unloaded then return end
 	_unloaded = true
 	getgenv().apexengine_mobile_loaded = false
