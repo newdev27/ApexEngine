@@ -1,4 +1,4 @@
--- Project Apex | Mobile (V16)
+-- Project Apex | Mobile (V16.2)
 -- Re-execution safe: destroys any prior instance before starting.
 local function safeService(name)
 	local ok, svc = pcall(function() return game:GetService(name) end)
@@ -1619,6 +1619,7 @@ makeToggle("X-Ray", "m_xray")
 recTab = "World"
 recCol = "Left"
 makeSep("World ESP")
+makeSlider("World ESP Distance", "wesp_maxdist", 0, 3000, 0, "m")
 makeToggle("Harvestables", "wesp_harv")
 makeToggle("Ore / Stone", "wesp_ore")
 makeToggle("Sleepers", "wesp_sleepers")
@@ -2663,11 +2664,24 @@ do
 		local maxD = Flags.wesp_maxdist or 1000
 		local drawn = {}
 
+		local function resolveObjPos(obj)
+			if not obj then return nil end
+			if obj:IsA("BasePart") then return obj.Position end
+			if obj:IsA("Model") then
+				if obj.PrimaryPart then return obj.PrimaryPart.Position end
+				local part = obj:FindFirstChildWhichIsA("BasePart", true)
+				if part then return part.Position end
+				local okP, piv = pcall(function() return obj:GetPivot() end)
+				if okP and piv then return piv.Position end
+			end
+			return nil
+		end
+
 		local function scanFolder(fname, cb)
 			local f = workspace:FindFirstChild(fname)
 			if not f then return end
 			for _, obj in ipairs(f:GetChildren()) do
-				local pos = obj:IsA("BasePart") and obj.Position or (obj.PrimaryPart and obj.PrimaryPart.Position)
+				local pos = resolveObjPos(obj)
 				if pos and (not myRoot or (pos - myRoot.Position).Magnitude <= maxD) then
 					cb(obj, pos)
 				end
@@ -2676,10 +2690,10 @@ do
 
 		if Flags.wesp_harv or Flags.wesp_ore then
 			local oreExact = {
-				["iron ore"] = "Iron Ore",
-				["ironore"] = "Iron Ore",
-				["nitrate ore"] = "Nitrate Ore",
-				["nitrateore"] = "Nitrate Ore",
+				["ironore"] = "IronOre",
+				["iron ore"] = "IronOre",
+				["nitrateore"] = "NitrateOre",
+				["nitrate ore"] = "NitrateOre",
 				["stone"] = "Stone",
 			}
 			local harvExact = {
@@ -2692,10 +2706,13 @@ do
 				["tree2"] = "Tree2",
 			}
 			scanFolder("SpawnedHarvestables", function(obj, pos)
-				local nameLower = obj.Name:lower()
-				local cleanName = oreExact[nameLower] or harvExact[nameLower] or obj.Name
-				local isOre = (oreExact[nameLower] ~= nil) or nameLower:find("ore") or nameLower:find("stone") or nameLower:find("metal") or nameLower:find("sulfur") or nameLower:find("nitrate")
-				local isHarv = (harvExact[nameLower] ~= nil) or nameLower:find("cactus") or nameLower:find("tree") or nameLower:find("pine")
+				local rawLower = obj.Name:lower()
+				local compactLower = rawLower:gsub("%s+", "")
+				local cleanName = oreExact[rawLower] or oreExact[compactLower] or harvExact[rawLower] or harvExact[compactLower] or obj.Name
+				local isOre = (oreExact[rawLower] ~= nil or oreExact[compactLower] ~= nil)
+					or rawLower:find("ironore") or rawLower:find("nitrateore") or rawLower == "stone"
+				local isHarv = (harvExact[rawLower] ~= nil or harvExact[compactLower] ~= nil)
+					or rawLower:find("cactus") or rawLower:find("tree") or rawLower:find("pine")
 				local show = (isOre and Flags.wesp_ore) or (isHarv and Flags.wesp_harv)
 				if show then
 					local id = "h_" .. obj:GetDebugId()
