@@ -672,7 +672,7 @@ New("Frame",{Size=UDim2.new(1,0,0,1),Position=UDim2.new(0,0,1,-1),
     BackgroundColor3=T.Border,BorderSizePixel=0,ZIndex=12,Parent=tabBar})
 local tabScroll=New("ScrollingFrame",{Size=UDim2.fromScale(1,1),BackgroundTransparency=1,
     BorderSizePixel=0,ScrollBarThickness=0,CanvasSize=UDim2.new(),
-    AutomaticCanvasSize=Enum.AutomaticSize.X,ScrollDirection=Enum.ScrollDirection.X,
+    AutomaticCanvasSize=Enum.AutomaticSize.X,ScrollingDirection=Enum.ScrollingDirection.X,
     Parent=tabBar})
 New("UIListLayout",{FillDirection=Enum.FillDirection.Horizontal,
     SortOrder=Enum.SortOrder.LayoutOrder,Padding=UDim.new(0,0),Parent=tabScroll})
@@ -686,12 +686,12 @@ local contentWrap=New("Frame",{Size=UDim2.new(1,-COL_GAP*2,1,-COL_TOP-sc(4)),
 local leftCol=New("ScrollingFrame",{Size=UDim2.new(0.5,-COL_GAP/2,1,0),BackgroundTransparency=1,
     BorderSizePixel=0,ScrollBarThickness=sc(2),ScrollBarImageColor3=T.Accent,
     CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y,
-    ScrollDirection=Enum.ScrollDirection.Y,Parent=contentWrap})
+    ScrollingDirection=Enum.ScrollingDirection.Y,Parent=contentWrap})
 local rightCol=New("ScrollingFrame",{Size=UDim2.new(0.5,-COL_GAP/2,1,0),
     Position=UDim2.new(0.5,COL_GAP/2,0,0),BackgroundTransparency=1,
     BorderSizePixel=0,ScrollBarThickness=sc(2),ScrollBarImageColor3=T.Accent,
     CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y,
-    ScrollDirection=Enum.ScrollDirection.Y,Parent=contentWrap})
+    ScrollingDirection=Enum.ScrollingDirection.Y,Parent=contentWrap})
 for _,c in ipairs({leftCol,rightCol}) do
     New("UIListLayout",{Padding=UDim.new(0,sc(4)),SortOrder=Enum.SortOrder.LayoutOrder,Parent=c})
 end
