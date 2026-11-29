@@ -662,13 +662,7 @@ do
 		task.spawn(function()
 			local ok, msg, info = validateKey(rawKey)
 			if ok and info then
-				ActiveKeyInfo = info
-				statusLbl.Text = "Authenticated (" .. tostring(info.tier) .. ")"
-				statusLbl.TextColor3 = T.Green
-				task.delay(0.35, function()
-					kg:Destroy()
-					done = true
-				end)
+				completeAuth(info)
 			else
 				statusLbl.Text = msg or "Invalid key."
 				statusLbl.TextColor3 = T.Red
@@ -677,10 +671,32 @@ do
 		end)
 	end)
 
+	local function completeAuth(info)
+		ActiveKeyInfo = info
+		statusLbl.Text = "Authenticated (" .. tostring(info.tier) .. ")"
+		statusLbl.TextColor3 = T.Green
+		task.delay(0.25, function()
+			kg:Destroy()
+			done = true
+		end)
+	end
+
 	local savedKey = readFile(KEY_FILE)
 	local savedHwid = readFile(HWID_FILE)
 	if savedKey and savedKey ~= "" and savedHwid == getHWID() then
 		box.Text = savedKey
+		submitting = true
+		statusLbl.Text = "Checking saved key..."
+		task.spawn(function()
+			local ok, _, info = validateKey(savedKey)
+			if ok and info then
+				completeAuth(info)
+			else
+				statusLbl.Text = "Saved key needs verification."
+				statusLbl.TextColor3 = T.Dim
+				submitting = false
+			end
+		end)
 	end
 
 	repeat task.wait(0.05) until done
