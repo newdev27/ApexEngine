@@ -1239,7 +1239,7 @@ cfgRight:AddCheckbox({ Name="Watermark", Default=true, Flag="m_watermark" })
 cfgRight:AddCheckbox({ Name="Auto Load", Default=false, Flag="cfg_autoload" })
 cfgRight:AddSeparator()
 cfgRight:AddButton({ Name="Unload Script", Callback=function()
-    -- Restore world state BEFORE disconnecting connections
+    -- Restore lighting
     pcall(function()
         Lighting.Brightness      = _origBrightness
         Lighting.Ambient         = _origAmbient
@@ -1261,30 +1261,43 @@ cfgRight:AddButton({ Name="Unload Script", Callback=function()
         end
         table.clear(_hiddenTrees)
     end)
-    -- Clean up all runtime connections
-    for _, c in ipairs(_runtimeConnections) do pcall(function() c:Disconnect() end) end
-    table.clear(_runtimeConnections)
-    -- Destroy GUIs
-    pcall(function() Window:Destroy() end)
-    pcall(function()
-        for _, gui in ipairs({ "ApexWatermark", "ApexESP", "ApexFOV", "ApexEngineUI",
-            "ApexKeybinds", "ApexNotices", "ApexCrosshair", "ApexSnapline",
-            "ApexWorldESP", "ApexC4ESP", "ApexBulletTracers" }) do
-            local g = GetParentGui():FindFirstChild(gui)
-            if g then g:Destroy() end
-        end
-    end)
-    -- Remove blur
-    pcall(function()
-        local b = game:GetService("Lighting"):FindFirstChild("ApexEngineBlur")
-        if b then b:Destroy() end
-    end)
-    -- Restore camera
+    -- Restore camera & FOV
     pcall(function()
         local cam = workspace.CurrentCamera
         cam.CameraType = Enum.CameraType.Custom
         cam.FieldOfView = 70
-        game:GetService("UserInputService").MouseBehavior = Enum.MouseBehavior.Default
+        local hum = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+        if hum then cam.CameraSubject = hum end
+        UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+    end)
+    -- Restore character
+    pcall(function()
+        local char = LocalPlayer.Character
+        local hum  = char and char:FindFirstChildOfClass("Humanoid")
+        local root = char and char:FindFirstChild("HumanoidRootPart")
+        if hum then hum.PlatformStand = false end
+        if root then
+            for _, child in ipairs(root:GetChildren()) do
+                if child:IsA("BodyVelocity") or child:IsA("BodyGyro") then child:Destroy() end
+            end
+        end
+    end)
+    -- Disconnect all connections
+    for _, c in ipairs(_runtimeConnections) do pcall(function() c:Disconnect() end) end
+    table.clear(_runtimeConnections)
+    -- Remove blur
+    pcall(function()
+        local b = Lighting:FindFirstChild("ApexEngineBlur")
+        if b then b:Destroy() end
+    end)
+    -- Destroy all GUIs
+    pcall(function()
+        for _, name in ipairs({ "ApexWatermark", "ApexESP", "ApexFOV", "ApexEngineUI",
+            "ApexKeybinds", "ApexNotices", "ApexCrosshair", "ApexSnapline",
+            "ApexWorldESP", "ApexC4ESP", "ApexBulletTracers", "ApexMobileAB" }) do
+            local g = GetParentGui():FindFirstChild(name)
+            if g then g:Destroy() end
+        end
     end)
     getgenv().apexengine_loaded = nil
 end })
@@ -2518,16 +2531,15 @@ do
         hFill.Parent = hBg
         local hText = Instance.new("TextLabel")
         hText.BackgroundTransparency = 1
-        hText.TextColor3 = Color3.new(1,1,1)
+        hText.TextColor3 = Color3.fromRGB(80,255,120)
         hText.TextStrokeTransparency = 0.3
         hText.TextStrokeColor3 = Color3.new(0,0,0)
         hText.Font = Enum.Font.GothamBold
-        hText.TextSize = 9
+        hText.TextSize = 13
         hText.TextXAlignment = Enum.TextXAlignment.Center
-        hText.Size = UDim2.new(3, 0, 0, 10)
-        hText.Position = UDim2.new(-1, 0, 0, -11)  -- above the bar
+        hText.Size = UDim2.fromOffset(120, 17)
         hText.Visible = false
-        hText.Parent = hBg
+        hText.Parent = espGui
         d.healthBg   = hBg
         d.healthFill = hFill
         d.healthText = hText
@@ -2644,11 +2656,11 @@ do
         local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
         local maxDist = flags["esp_maxdist"] or 1500
         local textSize = flags["esp_textsize"] or 13
+        local lineH = textSize + 4
 
         for _, p in ipairs(Players:GetPlayers()) do
             if p == LocalPlayer then continue end
 
-            -- Ensure ESP objects exist
             if not _espData[p] then makeESP(p) end
             local d = _espData[p]
             if not d then continue end
@@ -2656,31 +2668,21 @@ do
             local char = getChar(p)
             local hum  = getHum(char)
             local root = getRoot(char)
-            local head = getHead(char)
 
-            -- Hide if disabled or dead/no char
-            if not enabled or not char or not hum or hum.Health <= 0 or not root or not head then
+            if not enabled or not char or not hum or hum.Health <= 0 or not root then
                 hideESP(d); continue
             end
 
-            -- Distance check
             local dist = myRoot and (root.Position - myRoot.Position).Magnitude or 0
             if dist > maxDist then hideESP(d); continue end
 
-            -- Check on screen
-            local headSP, onScreen = worldToScreen(head.Position)
-            if not onScreen then hideESP(d); continue end
-
-            -- Bounding box
             local x1, y1, x2, y2 = getCharBounds(char)
             if not x1 then hideESP(d); continue end
 
-            -- Pad box slightly
-            local pad = 2
-            x1 -= pad; y1 -= pad; x2 += pad; y2 += pad
+            x1 -= 2; y1 -= 2; x2 += 2; y2 += 2
             local bw, bh = x2-x1, y2-y1
+            local labelW = math.max(bw + 40, 120)
 
-            -- Visibility check (50Hz cached raycast)
             local torso = char:FindFirstChild("Torso") or root
             local visible = isVisible(p, char, torso)
 
@@ -2694,50 +2696,54 @@ do
                 d.boxFrame.Visible = false
             end
 
-            -- Name
+            -- Name (centered above box)
             if flags["esp_name"] then
-                local col = flags["esp_name_col"] or Color3.new(1,1,1)
-                d.nameLabel.Text      = p.DisplayName
-                d.nameLabel.TextColor3 = col
-                d.nameLabel.TextSize  = textSize
-                d.nameLabel.Size      = UDim2.fromOffset(bw + 20, textSize + 4)
-                d.nameLabel.Position  = UDim2.fromOffset(x1 - 10, y1 - textSize - 4)
+                d.nameLabel.Text = p.DisplayName
+                d.nameLabel.TextColor3 = flags["esp_name_col"] or Color3.new(1,1,1)
+                d.nameLabel.TextSize = textSize
+                d.nameLabel.Size = UDim2.fromOffset(labelW, lineH)
+                d.nameLabel.Position = UDim2.fromOffset((x1+x2)*0.5 - labelW*0.5, y1 - lineH - 2)
                 d.nameLabel.TextXAlignment = Enum.TextXAlignment.Center
-                d.nameLabel.Visible   = true
+                d.nameLabel.Visible = true
             else
                 d.nameLabel.Visible = false
             end
 
             -- Health bar (left side, vertical, grows bottom-up)
+            local bottomY = y2 + 2
             if flags["esp_health"] then
-                local hp  = math.clamp(hum.Health / math.max(hum.MaxHealth, 1), 0, 1)
-                local r   = math.clamp(2*(1-hp), 0, 1)
-                local g   = math.clamp(2*hp, 0, 1)
-                local col = flags["esp_health_col"] or Color3.new(r, g, 0.1)
-                local barW = 4
-                d.healthBg.Position = UDim2.fromOffset(x1 - barW - 3, y1)
-                d.healthBg.Size     = UDim2.fromOffset(barW, bh)
+                local curHp = math.floor(hum.Health + 0.5)
+                local maxHp = math.floor(math.max(hum.MaxHealth, 1) + 0.5)
+                local hp = math.clamp(hum.Health / math.max(hum.MaxHealth, 1), 0, 1)
+                local col = flags["esp_health_col"] or Color3.fromRGB(80,255,120)
+                d.healthBg.Position = UDim2.fromOffset(x1 - 6, y1)
+                d.healthBg.Size     = UDim2.fromOffset(3, bh)
                 d.healthBg.Visible  = true
                 d.healthFill.BackgroundColor3 = col
-                d.healthFill.Size     = UDim2.new(1, 0, hp, 0)
-                -- AnchorPoint=(0,1) + Position=(0,0,1,0) means fill grows upward from bottom
-                d.healthText.Text    = math.floor(hum.Health) .. "/" .. math.floor(hum.MaxHealth)
+                d.healthFill.Size   = UDim2.new(1, 0, hp, 0)
+                -- HP text centered below box
+                d.healthText.Text = string.format("%d/%d", curHp, maxHp)
+                d.healthText.TextColor3 = col
+                d.healthText.TextSize = textSize
+                d.healthText.Size = UDim2.fromOffset(labelW, lineH)
+                d.healthText.Position = UDim2.fromOffset((x1+x2)*0.5 - labelW*0.5, bottomY)
+                d.healthText.TextXAlignment = Enum.TextXAlignment.Center
                 d.healthText.Visible = true
+                bottomY += lineH
             else
                 d.healthBg.Visible   = false
                 d.healthText.Visible = false
             end
 
-            -- Distance
+            -- Distance (below health)
             if flags["esp_dist"] then
-                local col = flags["esp_name_col"] or Color3.new(1,1,1)
-                d.distLabel.Text       = math.floor(dist).."m"
-                d.distLabel.TextColor3 = col
-                d.distLabel.TextSize   = textSize - 2
-                d.distLabel.Size       = UDim2.fromOffset(bw + 20, textSize)
-                d.distLabel.Position   = UDim2.fromOffset(x1 - 10, y2 + 2)
+                d.distLabel.Text = math.floor(dist).."m"
+                d.distLabel.TextColor3 = flags["esp_name_col"] or Color3.new(1,1,1)
+                d.distLabel.TextSize = textSize
+                d.distLabel.Size = UDim2.fromOffset(labelW, lineH)
+                d.distLabel.Position = UDim2.fromOffset((x1+x2)*0.5 - labelW*0.5, bottomY)
                 d.distLabel.TextXAlignment = Enum.TextXAlignment.Center
-                d.distLabel.Visible    = true
+                d.distLabel.Visible = true
             else
                 d.distLabel.Visible = false
             end
@@ -2754,8 +2760,8 @@ do
 
             -- Highlight / chams
             if flags["esp_chams"] then
-                local fillCol     = flags["esp_fill_col"]     or Color3.fromRGB(255,60,90)
-                local outlineCol  = flags["esp_outline_col"]  or Color3.new(1,1,1)
+                local fillCol     = flags["esp_fill_col"]    or Color3.fromRGB(255,60,90)
+                local outlineCol  = flags["esp_outline_col"] or Color3.new(1,1,1)
                 local fillOpacity = (flags["esp_fill_opacity"] or 50) / 100
                 d.highlight.Adornee          = char
                 d.highlight.FillColor        = fillCol
@@ -2766,7 +2772,6 @@ do
             else
                 d.highlight.Enabled = false
             end
-
         end
 
         -- Clean up left players
