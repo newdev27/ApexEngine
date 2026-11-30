@@ -1,4 +1,4 @@
--- ProjectApex_FullBuild.lua
+-- APEXENGINE.lua
 -- Version: 17.1 | Build: Project Apex | Full Build
 
 local Players = game:GetService("Players")
@@ -13,14 +13,15 @@ local Config = {
 	BrandTitle = "Project Apex | Full Build",
 	ThemeAccent = Color3.fromRGB(220, 38, 78),
 	PanelBg = Color3.fromRGB(18, 20, 26),
+	CardBg = Color3.fromRGB(26, 29, 38),
 	TextColor = Color3.fromRGB(240, 244, 248),
+	MutedText = Color3.fromRGB(165, 174, 190),
 	HealthBarHeight = 4,
 	HealthBarGap = 4,
 	HealthTextGap = 3,
 	EspUpdateInterval = 0.03,
 }
 
--- Safe call helper so a missing/nil function never throws "attempt to call a nil value"
 local function safeCall(fn, ...)
 	if type(fn) == "function" then
 		return pcall(fn, ...)
@@ -28,20 +29,35 @@ local function safeCall(fn, ...)
 	return false, "Function is nil"
 end
 
--- Clean up previous instance if re-executing
-local existingGui = CoreGui:FindFirstChild("ProjectApex_FullBuild_GUI")
+local existingGui = CoreGui:FindFirstChild("APEXENGINE_GUI")
 if existingGui then
 	existingGui:Destroy()
 end
 
 local ScreenGui = Instance.new("ScreenGui")
-ScreenGui.Name = "ProjectApex_FullBuild_GUI"
+ScreenGui.Name = "APEXENGINE_GUI"
 ScreenGui.ResetOnSpawn = false
 ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 ScreenGui.DisplayOrder = 100
 ScreenGui.Parent = CoreGui
 
--- 1. LOADING SCREEN (Title + Bar cleanly separated, no overlap)
+local function addCorner(parent, radius)
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(0, radius or 6)
+	c.Parent = parent
+	return c
+end
+
+local function addStroke(parent, color, thickness)
+	local s = Instance.new("UIStroke")
+	s.Color = color or Color3.fromRGB(45, 50, 65)
+	s.Thickness = thickness or 1
+	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	s.Parent = parent
+	return s
+end
+
+-- 1. LOADING SCREEN (Cleanly separated brand title & progress bar)
 local LoadingFrame = Instance.new("Frame")
 LoadingFrame.Name = "LoadingScreen"
 LoadingFrame.Size = UDim2.fromScale(1, 1)
@@ -58,7 +74,6 @@ TitleLabel.AnchorPoint = Vector2.new(0.5, 0.5)
 TitleLabel.BackgroundTransparency = 1
 TitleLabel.Text = Config.BrandTitle
 TitleLabel.TextColor3 = Config.TextColor
-TitleLabel.TextScaled = false
 TitleLabel.TextSize = 22
 TitleLabel.Font = Enum.Font.GothamBold
 TitleLabel.ZIndex = 52
@@ -66,14 +81,15 @@ TitleLabel.Parent = LoadingFrame
 
 local BarTrack = Instance.new("Frame")
 BarTrack.Name = "LoadingTrack"
-BarTrack.Size = UDim2.new(0.45, 0, 0, 8)
-BarTrack.Position = UDim2.fromScale(0.5, 0.50) -- Placed strictly below TitleLabel
+BarTrack.Size = UDim2.new(0.42, 0, 0, 8)
+BarTrack.Position = UDim2.fromScale(0.5, 0.50)
 BarTrack.AnchorPoint = Vector2.new(0.5, 0.5)
 BarTrack.BackgroundColor3 = Color3.fromRGB(32, 35, 44)
 BarTrack.BorderSizePixel = 0
 BarTrack.ClipsDescendants = true
 BarTrack.ZIndex = 52
 BarTrack.Parent = LoadingFrame
+addCorner(BarTrack, 4)
 
 local BarFill = Instance.new("Frame")
 BarFill.Name = "LoadingFill"
@@ -83,11 +99,12 @@ BarFill.BackgroundColor3 = Config.ThemeAccent
 BarFill.BorderSizePixel = 0
 BarFill.ZIndex = 53
 BarFill.Parent = BarTrack
+addCorner(BarFill, 4)
 
 -- 2. KEY SYSTEM UI (Never hangs permanently on "Verifying")
 local KeyFrame = Instance.new("Frame")
 KeyFrame.Name = "KeySystem"
-KeyFrame.Size = UDim2.fromOffset(360, 190)
+KeyFrame.Size = UDim2.fromOffset(360, 196)
 KeyFrame.Position = UDim2.fromScale(0.5, 0.5)
 KeyFrame.AnchorPoint = Vector2.new(0.5, 0.5)
 KeyFrame.BackgroundColor3 = Config.PanelBg
@@ -95,25 +112,28 @@ KeyFrame.BorderSizePixel = 0
 KeyFrame.Visible = false
 KeyFrame.ZIndex = 40
 KeyFrame.Parent = ScreenGui
+addCorner(KeyFrame, 8)
+addStroke(KeyFrame)
 
 local KeyTitle = Instance.new("TextLabel")
 KeyTitle.Size = UDim2.new(1, -24, 0, 28)
 KeyTitle.Position = UDim2.fromOffset(12, 12)
 KeyTitle.BackgroundTransparency = 1
-KeyTitle.Text = Config.BrandTitle .. " - Key"
+KeyTitle.Text = Config.BrandTitle
 KeyTitle.TextColor3 = Config.TextColor
 KeyTitle.Font = Enum.Font.GothamBold
-KeyTitle.TextSize = 16
+KeyTitle.TextSize = 15
 KeyTitle.TextXAlignment = Enum.TextXAlignment.Left
 KeyTitle.ZIndex = 41
 KeyTitle.Parent = KeyFrame
 
 local KeyInput = Instance.new("TextBox")
-KeyInput.Size = UDim2.new(1, -24, 0, 36)
-KeyInput.Position = UDim2.fromOffset(12, 50)
-KeyInput.BackgroundColor3 = Color3.fromRGB(28, 31, 40)
+KeyInput.Size = UDim2.new(1, -24, 0, 38)
+KeyInput.Position = UDim2.fromOffset(12, 48)
+KeyInput.BackgroundColor3 = Config.CardBg
 KeyInput.BorderSizePixel = 0
 KeyInput.PlaceholderText = "Enter key..."
+KeyInput.PlaceholderColor3 = Config.MutedText
 KeyInput.Text = ""
 KeyInput.TextColor3 = Config.TextColor
 KeyInput.Font = Enum.Font.Gotham
@@ -121,9 +141,10 @@ KeyInput.TextSize = 14
 KeyInput.ClearTextOnFocus = false
 KeyInput.ZIndex = 41
 KeyInput.Parent = KeyFrame
+addCorner(KeyInput, 6)
 
 local VerifyButton = Instance.new("TextButton")
-VerifyButton.Size = UDim2.new(1, -24, 0, 36)
+VerifyButton.Size = UDim2.new(1, -24, 0, 38)
 VerifyButton.Position = UDim2.fromOffset(12, 96)
 VerifyButton.BackgroundColor3 = Config.ThemeAccent
 VerifyButton.BorderSizePixel = 0
@@ -133,23 +154,24 @@ VerifyButton.Font = Enum.Font.GothamBold
 VerifyButton.TextSize = 14
 VerifyButton.ZIndex = 41
 VerifyButton.Parent = KeyFrame
+addCorner(VerifyButton, 6)
 
 local StatusLabel = Instance.new("TextLabel")
 StatusLabel.Size = UDim2.new(1, -24, 0, 24)
-StatusLabel.Position = UDim2.fromOffset(12, 142)
+StatusLabel.Position = UDim2.fromOffset(12, 144)
 StatusLabel.BackgroundTransparency = 1
-StatusLabel.Text = "Idle"
-StatusLabel.TextColor3 = Color3.fromRGB(180, 188, 200)
+StatusLabel.Text = "Ready"
+StatusLabel.TextColor3 = Config.MutedText
 StatusLabel.Font = Enum.Font.Gotham
 StatusLabel.TextSize = 13
 StatusLabel.TextXAlignment = Enum.TextXAlignment.Left
 StatusLabel.ZIndex = 41
 StatusLabel.Parent = KeyFrame
 
--- 3. MAIN UI (Enabled after verification)
+-- 3. MAIN HUB UI
 local MainFrame = Instance.new("Frame")
 MainFrame.Name = "MainHub"
-MainFrame.Size = UDim2.fromOffset(420, 240)
+MainFrame.Size = UDim2.fromOffset(380, 220)
 MainFrame.Position = UDim2.fromScale(0.5, 0.5)
 MainFrame.AnchorPoint = Vector2.new(0.5, 0.5)
 MainFrame.BackgroundColor3 = Config.PanelBg
@@ -157,22 +179,24 @@ MainFrame.BorderSizePixel = 0
 MainFrame.Visible = false
 MainFrame.ZIndex = 20
 MainFrame.Parent = ScreenGui
+addCorner(MainFrame, 8)
+addStroke(MainFrame)
 
 local MainHeader = Instance.new("TextLabel")
-MainHeader.Size = UDim2.new(1, -24, 0, 32)
+MainHeader.Size = UDim2.new(1, -24, 0, 30)
 MainHeader.Position = UDim2.fromOffset(12, 10)
 MainHeader.BackgroundTransparency = 1
 MainHeader.Text = Config.BrandTitle
 MainHeader.TextColor3 = Config.TextColor
 MainHeader.Font = Enum.Font.GothamBold
-MainHeader.TextSize = 16
+MainHeader.TextSize = 15
 MainHeader.TextXAlignment = Enum.TextXAlignment.Left
 MainHeader.ZIndex = 21
 MainHeader.Parent = MainFrame
 
 local EspToggleBtn = Instance.new("TextButton")
-EspToggleBtn.Size = UDim2.new(0, 160, 0, 34)
-EspToggleBtn.Position = UDim2.fromOffset(12, 54)
+EspToggleBtn.Size = UDim2.new(1, -24, 0, 38)
+EspToggleBtn.Position = UDim2.fromOffset(12, 50)
 EspToggleBtn.BackgroundColor3 = Color3.fromRGB(35, 130, 80)
 EspToggleBtn.BorderSizePixel = 0
 EspToggleBtn.Text = "ESP: ON"
@@ -181,6 +205,7 @@ EspToggleBtn.Font = Enum.Font.GothamBold
 EspToggleBtn.TextSize = 14
 EspToggleBtn.ZIndex = 21
 EspToggleBtn.Parent = MainFrame
+addCorner(EspToggleBtn, 6)
 
 local EspEnabled = true
 EspToggleBtn.MouseButton1Click:Connect(function()
@@ -189,7 +214,7 @@ EspToggleBtn.MouseButton1Click:Connect(function()
 	EspToggleBtn.BackgroundColor3 = EspEnabled and Color3.fromRGB(35, 130, 80) or Color3.fromRGB(90, 35, 45)
 end)
 
--- 4. ESP CONTAINER (Horizontal Health Bar UNDER box, matching mobile)
+-- 4. ESP (Horizontal Health Bar UNDER box + Health Text below)
 local EspContainer = Instance.new("Folder")
 EspContainer.Name = "EspElements"
 EspContainer.Parent = ScreenGui
@@ -297,7 +322,6 @@ local function updateEsp()
 					entry.box.Position = UDim2.fromOffset(boxX, boxY)
 					entry.box.Size = UDim2.fromOffset(width, height)
 
-					-- Horizontal bar UNDER the box (same as mobile)
 					entry.barBg.Position = UDim2.fromOffset(boxX, barY)
 					entry.barBg.Size = UDim2.fromOffset(width, Config.HealthBarHeight)
 
@@ -305,7 +329,6 @@ local function updateEsp()
 					entry.barFill.Size = UDim2.fromScale(hpRatio, 1)
 					entry.barFill.BackgroundColor3 = Color3.fromRGB(80, 255, 110):Lerp(Color3.fromRGB(255, 65, 65), 1 - hpRatio)
 
-					-- Health text directly UNDER the bar
 					entry.hpLabel.Position = UDim2.fromOffset(centerX, barY + Config.HealthBarHeight + Config.HealthTextGap)
 					entry.hpLabel.AnchorPoint = Vector2.new(0.5, 0)
 					entry.hpLabel.Size = UDim2.fromOffset(width + 40, 16)
@@ -319,7 +342,6 @@ local function updateEsp()
 	end
 end
 
--- Key verification flow with guaranteed state reset (no stuck "Verifying")
 local isVerifying = false
 VerifyButton.MouseButton1Click:Connect(function()
 	if isVerifying then return end
@@ -344,7 +366,6 @@ VerifyButton.MouseButton1Click:Connect(function()
 	end)
 end)
 
--- Run loading sequence and start throttled ESP loop
 task.spawn(function()
 	local tween = TweenService:Create(BarFill, TweenInfo.new(0.8, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
 		Size = UDim2.fromScale(1, 1),
