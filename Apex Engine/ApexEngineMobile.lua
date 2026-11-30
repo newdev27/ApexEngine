@@ -1,5 +1,5 @@
--- ProjectApex_Mobile_v17_1.lua
--- Version: 17.1-v3 | Edition: Mobile (Compact Card + Under-Box Health Bar)
+-- APEXENGINEMOBILE.lua
+-- Version: 17.1 | Build: Project Apex | Mobile Edition
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -29,13 +29,13 @@ local function safeCall(fn, ...)
 	return false, "Function is nil"
 end
 
-local existingGui = CoreGui:FindFirstChild("ProjectApex_Mobile_17_1_GUI")
+local existingGui = CoreGui:FindFirstChild("APEXENGINEMOBILE_GUI")
 if existingGui then
 	existingGui:Destroy()
 end
 
 local ScreenGui = Instance.new("ScreenGui")
-ScreenGui.Name = "ProjectApex_Mobile_17_1_GUI"
+ScreenGui.Name = "APEXENGINEMOBILE_GUI"
 ScreenGui.ResetOnSpawn = false
 ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 ScreenGui.DisplayOrder = 100
