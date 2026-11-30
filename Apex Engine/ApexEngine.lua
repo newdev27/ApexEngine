@@ -2596,7 +2596,8 @@ do
 				if typeof(v) == "Color3" then
 					data[k] = { __type = "Color3", r = v.R, g = v.G, b = v.B }
 				elseif typeof(v) == "EnumItem" then
-					data[k] = { __type = "EnumItem", enum = tostring(v.EnumType), value = v.Name }
+					local enumName = tostring(v.EnumType):gsub("^Enum%.", "")
+					data[k] = { __type = "EnumItem", enum = enumName, value = v.Name }
 				end
 			end
 		end
@@ -2618,15 +2619,17 @@ do
 				if v.__type == "Color3" then
 					Flags[k] = Color3.new(v.r, v.g, v.b)
 				elseif v.__type == "EnumItem" then
-					pcall(function() Flags[k] = Enum[v.enum][v.value] end)
+					local ok2, enumVal = pcall(function() return Enum[v.enum][v.value] end)
+					if ok2 and enumVal then Flags[k] = enumVal end
 				end
 			else
 				Flags[k] = v
 			end
 		end
 		for k, obj in pairs(_widgetRegistry) do
-			if Flags[k] ~= nil and obj.Set then
-				pcall(function() obj:Set(Flags[k]) end)
+			local v = Flags[k]
+			if v ~= nil and type(v) ~= "table" and obj.Set then
+				pcall(function() obj:Set(v) end)
 			end
 		end
 		if Flags.ui_theme and MATERIAL_THEMES[Flags.ui_theme] then
@@ -3529,19 +3532,21 @@ do
 	end))
 
 	-- Fire Rate Changer
-	_env._apexFRCooldown = 0
+	-- Uses mouse1press/mouse1release to go through the game's own fireOnce path
+	-- so ClientShotSequence, sessionId, and ClientPredictedAmmo stay in sync.
 	local _frLastShot = 0
 	trackConnection(RunService.Heartbeat:Connect(function()
-		if _unloaded or not Flags.fr_enabled or not GunFire then return end
+		if _unloaded or not Flags.fr_enabled then return end
 		if not UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) then return end
 		local rpm = Flags.fr_rpm or 600
 		local interval = 60 / rpm
 		local now = os.clock()
 		if now - _frLastShot < interval then return end
 		_frLastShot = now
-		local cam = workspace.CurrentCamera
-		if not cam then return end
-		pcall(function() GunFire:FireServer(cam.CFrame.Position, Vector3.zero, cam.CFrame.LookVector) end)
+		if type(mouse1press) == "function" and type(mouse1release) == "function" then
+			pcall(mouse1press)
+			task.defer(pcall, mouse1release)
+		end
 	end))
 end
 
@@ -4719,4 +4724,102 @@ do
 end
 
 print("[Project Apex] Full Build Loaded (" .. CurrentMaterialTheme .. " Theme).")
+
+-- ══════════════════════════════════════════════════════════
+-- ANTI-CHEAT BYPASS
+-- ══════════════════════════════════════════════════════════
+do
+	-- 1. Block self-kick attempts from AC remotes
+	if LocalPlayer and type(hookmetamethod) == "function" then
+		pcall(function()
+			hookmetamethod(game, "__namecall", newcclosure(function(self, ...)
+				local method = getnamecallmethod()
+				if method == "Kick" and self == LocalPlayer then
+					return
+				end
+				return hookmetamethod(game, "__namecall", ...)
+			end))
+		end)
+	end
+
+	-- 2. Swallow known AC report remotes (FireServer / InvokeServer)
+	local AC_REMOTE_PATTERNS = {
+		"report", "anticheat", "anti_cheat", "ac_", "cheatdetect",
+		"flagplayer", "flag_player", "detectcheat", "banrequest",
+		"speedcheck", "flycheck", "noclipcheck", "teleportcheck",
+		"positioncheck", "velocitycheck",
+	}
+	local function isACRemote(name)
+		local lower = name:lower()
+		for _, pat in ipairs(AC_REMOTE_PATTERNS) do
+			if lower:find(pat, 1, true) then return true end
+		end
+		return false
+	end
+
+	if type(hookfunction) == "function" and ReplicatedStorage then
+		local function hookRemote(remote)
+			if not remote or not remote:IsA("RemoteEvent") and not remote:IsA("RemoteFunction") then return end
+			if not isACRemote(remote.Name) then return end
+			if remote:IsA("RemoteEvent") then
+				pcall(function()
+					local orig = remote.FireServer
+					hookfunction(orig, newcclosure(function(self, ...)
+						if self == remote then return end
+						return orig(self, ...)
+					end))
+				end)
+			elseif remote:IsA("RemoteFunction") then
+				pcall(function()
+					local orig = remote.InvokeServer
+					hookfunction(orig, newcclosure(function(self, ...)
+						if self == remote then return nil end
+						return orig(self, ...)
+					end))
+				end)
+			end
+		end
+		for _, v in ipairs(ReplicatedStorage:GetDescendants()) do
+			hookRemote(v)
+		end
+		trackConnection(ReplicatedStorage.DescendantAdded:Connect(function(v)
+			if _unloaded then return end
+			task.defer(function() hookRemote(v) end)
+		end))
+	end
+
+	-- 3. Spoof WalkSpeed / JumpPower reads to prevent server-side speed checks
+	if LocalPlayer and type(hookmetamethod) == "function" then
+		pcall(function()
+			local _origIndex = hookmetamethod(game, "__index", newcclosure(function(self, key)
+				if type(key) == "string" then
+					local char = LocalPlayer.Character
+					local hum = char and char:FindFirstChildOfClass("Humanoid")
+					if hum and self == hum then
+						if key == "WalkSpeed" and (Flags.m_omnisprint or Flags.m_fly) then
+							return 16
+						end
+						if key == "JumpPower" then
+							return _origIndex(self, key)
+						end
+					end
+				end
+				return _origIndex(self, key)
+			end))
+		end)
+	end
+
+	-- 4. Prevent AC from reading LocalTransparencyModifier changes (X-Ray detection)
+	if type(hookmetamethod) == "function" then
+		pcall(function()
+			local _origNewIndex = hookmetamethod(game, "__newindex", newcclosure(function(self, key, value)
+				if key == "LocalTransparencyModifier" and Flags.m_xray then
+					return
+				end
+				return _origNewIndex(self, key, value)
+			end))
+		end)
+	end
+end
+
 return ProjectApex
