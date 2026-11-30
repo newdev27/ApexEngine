@@ -4729,17 +4729,8 @@ print("[Project Apex] Full Build Loaded (" .. CurrentMaterialTheme .. " Theme)."
 -- ANTI-CHEAT BYPASS
 -- ══════════════════════════════════════════════════════════
 do
-	-- 1. Block self-kick: hook __namecall once, store original, call it for everything else
-	if LocalPlayer and type(hookmetamethod) == "function" and type(newcclosure) == "function" then
-		pcall(function()
-			local origNamecall = hookmetamethod(game, "__namecall", newcclosure(function(self, ...)
-				if getnamecallmethod() == "Kick" and self == LocalPlayer then return end
-				return origNamecall(self, ...)
-			end))
-		end)
-	end
-
-	-- 2. Swallow known AC report remotes
+	-- Swallow known AC report remotes (FireServer / InvokeServer)
+	-- No hookmetamethod - only hookfunction on specific remotes
 	local AC_PATTERNS = {
 		"report", "anticheat", "anti_cheat", "cheatdetect",
 		"flagplayer", "detectcheat", "banrequest",
@@ -4757,16 +4748,16 @@ do
 		local _hooked = {}
 		local function hookRemote(remote)
 			if not remote or _hooked[remote] then return end
-			local ok, isRE = pcall(function() return remote:IsA("RemoteEvent") end)
-			local ok2, isRF = pcall(function() return remote:IsA("RemoteFunction") end)
+			local okRE, isRE = pcall(function() return remote:IsA("RemoteEvent") end)
+			local okRF, isRF = pcall(function() return remote:IsA("RemoteFunction") end)
 			if not isACRemote(remote.Name) then return end
 			_hooked[remote] = true
-			if ok and isRE then
+			if okRE and isRE then
 				pcall(function()
 					local orig = remote.FireServer
 					hookfunction(orig, newcclosure(function(self, ...) if self == remote then return end; return orig(self, ...) end))
 				end)
-			elseif ok2 and isRF then
+			elseif okRF and isRF then
 				pcall(function()
 					local orig = remote.InvokeServer
 					hookfunction(orig, newcclosure(function(self, ...) if self == remote then return nil end; return orig(self, ...) end))
@@ -4778,22 +4769,6 @@ do
 			if _unloaded then return end
 			task.defer(function() hookRemote(v) end)
 		end))
-	end
-
-	-- 3. Spoof WalkSpeed reads when sprint/fly active so server sees normal speed
-	if LocalPlayer and type(hookmetamethod) == "function" and type(newcclosure) == "function" then
-		pcall(function()
-			local origIndex = hookmetamethod(game, "__index", newcclosure(function(self, key)
-				if key == "WalkSpeed" then
-					local char = LocalPlayer.Character
-					local hum = char and char:FindFirstChildOfClass("Humanoid")
-					if hum and self == hum and (Flags.m_omnisprint or Flags.m_fly) then
-						return 16
-					end
-				end
-				return origIndex(self, key)
-			end))
-		end)
 	end
 end
 
