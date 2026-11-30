@@ -4729,94 +4729,69 @@ print("[Project Apex] Full Build Loaded (" .. CurrentMaterialTheme .. " Theme)."
 -- ANTI-CHEAT BYPASS
 -- ══════════════════════════════════════════════════════════
 do
-	-- 1. Block self-kick attempts from AC remotes
-	if LocalPlayer and type(hookmetamethod) == "function" then
+	-- 1. Block self-kick: hook __namecall once, store original, call it for everything else
+	if LocalPlayer and type(hookmetamethod) == "function" and type(newcclosure) == "function" then
 		pcall(function()
-			hookmetamethod(game, "__namecall", newcclosure(function(self, ...)
-				local method = getnamecallmethod()
-				if method == "Kick" and self == LocalPlayer then
-					return
-				end
-				return hookmetamethod(game, "__namecall", ...)
+			local origNamecall = hookmetamethod(game, "__namecall", newcclosure(function(self, ...)
+				if getnamecallmethod() == "Kick" and self == LocalPlayer then return end
+				return origNamecall(self, ...)
 			end))
 		end)
 	end
 
-	-- 2. Swallow known AC report remotes (FireServer / InvokeServer)
-	local AC_REMOTE_PATTERNS = {
-		"report", "anticheat", "anti_cheat", "ac_", "cheatdetect",
-		"flagplayer", "flag_player", "detectcheat", "banrequest",
+	-- 2. Swallow known AC report remotes
+	local AC_PATTERNS = {
+		"report", "anticheat", "anti_cheat", "cheatdetect",
+		"flagplayer", "detectcheat", "banrequest",
 		"speedcheck", "flycheck", "noclipcheck", "teleportcheck",
 		"positioncheck", "velocitycheck",
 	}
 	local function isACRemote(name)
-		local lower = name:lower()
-		for _, pat in ipairs(AC_REMOTE_PATTERNS) do
+		local lower = tostring(name):lower()
+		for _, pat in ipairs(AC_PATTERNS) do
 			if lower:find(pat, 1, true) then return true end
 		end
 		return false
 	end
-
-	if type(hookfunction) == "function" and ReplicatedStorage then
+	if type(hookfunction) == "function" and type(newcclosure) == "function" and ReplicatedStorage then
+		local _hooked = {}
 		local function hookRemote(remote)
-			if not remote or not remote:IsA("RemoteEvent") and not remote:IsA("RemoteFunction") then return end
+			if not remote or _hooked[remote] then return end
+			local ok, isRE = pcall(function() return remote:IsA("RemoteEvent") end)
+			local ok2, isRF = pcall(function() return remote:IsA("RemoteFunction") end)
 			if not isACRemote(remote.Name) then return end
-			if remote:IsA("RemoteEvent") then
+			_hooked[remote] = true
+			if ok and isRE then
 				pcall(function()
 					local orig = remote.FireServer
-					hookfunction(orig, newcclosure(function(self, ...)
-						if self == remote then return end
-						return orig(self, ...)
-					end))
+					hookfunction(orig, newcclosure(function(self, ...) if self == remote then return end; return orig(self, ...) end))
 				end)
-			elseif remote:IsA("RemoteFunction") then
+			elseif ok2 and isRF then
 				pcall(function()
 					local orig = remote.InvokeServer
-					hookfunction(orig, newcclosure(function(self, ...)
-						if self == remote then return nil end
-						return orig(self, ...)
-					end))
+					hookfunction(orig, newcclosure(function(self, ...) if self == remote then return nil end; return orig(self, ...) end))
 				end)
 			end
 		end
-		for _, v in ipairs(ReplicatedStorage:GetDescendants()) do
-			hookRemote(v)
-		end
+		for _, v in ipairs(ReplicatedStorage:GetDescendants()) do hookRemote(v) end
 		trackConnection(ReplicatedStorage.DescendantAdded:Connect(function(v)
 			if _unloaded then return end
 			task.defer(function() hookRemote(v) end)
 		end))
 	end
 
-	-- 3. Spoof WalkSpeed / JumpPower reads to prevent server-side speed checks
-	if LocalPlayer and type(hookmetamethod) == "function" then
+	-- 3. Spoof WalkSpeed reads when sprint/fly active so server sees normal speed
+	if LocalPlayer and type(hookmetamethod) == "function" and type(newcclosure) == "function" then
 		pcall(function()
-			local _origIndex = hookmetamethod(game, "__index", newcclosure(function(self, key)
-				if type(key) == "string" then
+			local origIndex = hookmetamethod(game, "__index", newcclosure(function(self, key)
+				if key == "WalkSpeed" then
 					local char = LocalPlayer.Character
 					local hum = char and char:FindFirstChildOfClass("Humanoid")
-					if hum and self == hum then
-						if key == "WalkSpeed" and (Flags.m_omnisprint or Flags.m_fly) then
-							return 16
-						end
-						if key == "JumpPower" then
-							return _origIndex(self, key)
-						end
+					if hum and self == hum and (Flags.m_omnisprint or Flags.m_fly) then
+						return 16
 					end
 				end
-				return _origIndex(self, key)
-			end))
-		end)
-	end
-
-	-- 4. Prevent AC from reading LocalTransparencyModifier changes (X-Ray detection)
-	if type(hookmetamethod) == "function" then
-		pcall(function()
-			local _origNewIndex = hookmetamethod(game, "__newindex", newcclosure(function(self, key, value)
-				if key == "LocalTransparencyModifier" and Flags.m_xray then
-					return
-				end
-				return _origNewIndex(self, key, value)
+				return origIndex(self, key)
 			end))
 		end)
 	end
