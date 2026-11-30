@@ -1,3 +1,4 @@
+-- Project Apex | v2.8 (1.6 Combat & No-Leaves Core Port)
 if getgenv().apexengine_loaded then
     while task.wait(99999999) do end
 end
@@ -973,7 +974,7 @@ registerWidget("ab_part",        abG:AddDropdown({ Name="Aim Part",       Items=
 registerWidget("ab_fov",         abG:AddSlider({   Name="FOV",            Min=10,Max=500,Default=80,Suffix="px",Flag="ab_fov" }))
 registerWidget("ab_maxdist",     abG:AddSlider({   Name="Max Distance",   Min=50,Max=2000,Default=1000,Suffix="m",Flag="ab_maxdist" }))
 registerWidget("ab_predict",     abG:AddCheckbox({ Name="Prediction",     Default=true,  Flag="ab_predict" }))
-registerWidget("ab_smooth",      abG:AddSlider({   Name="Smoothness",     Min=1, Max=50, Default=10, Flag="ab_smooth" }))
+registerWidget("ab_smooth",      abG:AddSlider({   Name="Smoothness",     Min=0, Max=10, Default=0, Decimals=1, Flag="ab_smooth" }))
 abG:AddSeparator()
 registerWidget("sa_enabled",     abG:AddCheckbox({ Name="Silent Aim",     Default=false, Flag="sa_enabled" }))
 registerWidget("sa_part",        abG:AddDropdown({ Name="SA Part",        Items={"Head","Torso","Left Arm","Right Arm","Left Leg","Right Leg"}, Default="Head", Flag="sa_part" }))
@@ -1746,68 +1747,103 @@ do
         end
     end
 
-    -- No Trees: unparent existing + watch ChildAdded
-    local _noTreesConn = nil
+    -- No Leaves (1.6 port): removes only leaves/foliage while keeping tree trunks intact
+    local _descAddedConn = nil
+    local _hiddenLeafMap = {}
+    local _prevNoTrees = false
+    local _ntTick = 0
+    local _fullLeafSweepAccum = 0
 
-    local function hideObj(obj, parent)
-        if obj.Parent then
-            _hiddenTrees[#_hiddenTrees+1] = {obj, obj.Parent}
-            obj.Parent = nil
-        end
+    local function isLeafInstance(inst)
+        if not inst or not inst.Parent then return false end
+        local n = inst.Name:lower()
+        return n == "leaves" or n == "leaf" or n:find("foliage") or n:find("canopy")
     end
 
-    local function hideLeaves(v)
-        -- hide direct Leaves child or any Leaves nested inside
-        local leaves = v:FindFirstChild("Leaves")
-        if leaves then hideObj(leaves) end
-        -- also catch Leaves added later as descendants
-        for _, desc in ipairs(v:GetDescendants()) do
-            if desc.Name == "Leaves" and desc:IsA("BasePart") or desc:IsA("MeshPart") or desc:IsA("UnionOperation") or desc:IsA("Model") then
-                hideObj(desc)
+    local function hideLeafObj(leafObj)
+        if not leafObj or not leafObj.Parent or _hiddenLeafMap[leafObj] then return end
+        local origParent = leafObj.Parent
+        _hiddenLeafMap[leafObj] = true
+        _hiddenTrees[#_hiddenTrees + 1] = { leafObj, origParent }
+        pcall(function() leafObj.Parent = nil end)
+    end
+
+    local function restoreLeaves()
+        for _, entry in ipairs(_hiddenTrees) do
+            pcall(function()
+                if entry[1] and entry[2] then
+                    entry[1].Parent = entry[2]
+                end
+            end)
+        end
+        table.clear(_hiddenTrees)
+        table.clear(_hiddenLeafMap)
+    end
+
+    local function scanAndHideLeaves(fullScan)
+        local sh = workspace:FindFirstChild("SpawnedHarvestables")
+        if sh then
+            for _, d in ipairs(sh:GetDescendants()) do
+                if _hiddenLeafMap[d] == nil and isLeafInstance(d) then
+                    hideLeafObj(d)
+                end
+            end
+        end
+        if fullScan then
+            for _, d in ipairs(workspace:GetDescendants()) do
+                if _hiddenLeafMap[d] == nil and d.Name:lower() == "leaves" then
+                    hideLeafObj(d)
+                end
             end
         end
     end
 
     local function applyNoTrees(enabled)
         if enabled then
-            local sh = workspace:FindFirstChild("SpawnedHarvestables")
-            if sh then
-                for _,v in ipairs(sh:GetChildren()) do
-                    hideLeaves(v)
-                end
-                if not _noTreesConn then
-                    _noTreesConn = sh.ChildAdded:Connect(function(v)
-                        if not ApexEngine.Flags["w_notrees"] then return end
-                        -- wait a frame for the tree to fully load its children
+            scanAndHideLeaves(true)
+            if not _descAddedConn then
+                _descAddedConn = workspace.DescendantAdded:Connect(function(d)
+                    if not ApexEngine.Flags["w_notrees"] or _hiddenLeafMap[d] then return end
+                    if isLeafInstance(d) then
                         task.defer(function()
-                            hideLeaves(v)
-                            -- also watch for late-added Leaves on this specific tree
-                            v.DescendantAdded:Connect(function(desc)
-                                if not ApexEngine.Flags["w_notrees"] then return end
-                                if desc.Name == "Leaves" then
-                                    task.defer(function() hideObj(desc) end)
-                                end
-                            end)
+                            if ApexEngine.Flags["w_notrees"] then
+                                hideLeafObj(d)
+                            end
                         end)
-                    end)
-                end
+                    elseif d:IsA("Model") or d:IsA("Folder") then
+                        task.defer(function()
+                            if ApexEngine.Flags["w_notrees"] then
+                                for _, sub in ipairs(d:GetDescendants()) do
+                                    if _hiddenLeafMap[sub] == nil and isLeafInstance(sub) then
+                                        hideLeafObj(sub)
+                                    end
+                                end
+                            end
+                        end)
+                    end
+                end)
             end
         else
-            if _noTreesConn then _noTreesConn:Disconnect(); _noTreesConn=nil end
-            for _,entry in ipairs(_hiddenTrees) do
-                pcall(function() entry[1].Parent = entry[2] end)
-            end
-            table.clear(_hiddenTrees)
+            if _descAddedConn then _descAddedConn:Disconnect(); _descAddedConn = nil end
+            restoreLeaves()
         end
     end
 
-    local _prevNoTrees = false
-    trackConnection(RunService.Heartbeat:Connect(function()
+    trackConnection(RunService.Heartbeat:Connect(function(dt)
         local cur = ApexEngine.Flags["w_notrees"] == true
         if cur ~= _prevNoTrees then
             _prevNoTrees = cur
+            _fullLeafSweepAccum = 0
             applyNoTrees(cur)
         end
+        if not cur then return end
+        _ntTick += dt
+        if _ntTick < 0.4 then return end
+        _fullLeafSweepAccum += _ntTick
+        _ntTick = 0
+        local doFull = (_fullLeafSweepAccum >= 1.5)
+        if doFull then _fullLeafSweepAccum = 0 end
+        scanAndHideLeaves(doFull)
     end))
 end
 
@@ -2098,99 +2134,17 @@ do
         end))
     end
 
-    -- Motion history + RTT lag tracker for lead & lag compensation
-    local _motionHist = {} -- [player] = { lastPos, lastVel, smoothVel, smoothAccel, lastT }
-    local _smoothedPing = 0
-
-    Players.PlayerRemoving:Connect(function(p)
-        _motionHist[p] = nil
-    end)
-
-    local function getLagSeconds(flagName, defaultMs)
-        local rawPing = 0
-        pcall(function() rawPing = LocalPlayer:GetNetworkPing() end)
-        if type(rawPing) ~= "number" or rawPing < 0 then rawPing = 0 end
-        _smoothedPing = (_smoothedPing == 0) and rawPing or (_smoothedPing + (rawPing - _smoothedPing) * 0.2)
-        local extraMs = ApexEngine.Flags[flagName]
-        if extraMs == nil then extraMs = defaultMs end
-        return math.clamp(_smoothedPing + (extraMs / 1000), 0, 0.65)
-    end
-
-    local function updateAndGetMotion(root)
-        local char = root and root.Parent
-        local plr = char and Players:GetPlayerFromCharacter(char)
-        local pos = root.Position
-        local vel = root.AssemblyLinearVelocity
-        local now = os.clock()
-
-        if not plr then
-            return vel, Vector3.zero
-        end
-
-        local h = _motionHist[plr]
-        if not h then
-            _motionHist[plr] = {
-                lastPos = pos,
-                lastVel = vel,
-                smoothVel = vel,
-                smoothAccel = Vector3.zero,
-                lastT = now,
-            }
-            return vel, Vector3.zero
-        end
-
-        local dt = now - h.lastT
-        if dt > 0.002 and dt < 0.25 then
-            local instVel = (pos - h.lastPos) / dt
-            local blendedVel = vel.Magnitude > 0.1 and vel:Lerp(instVel, 0.35) or instVel
-            -- Detect sudden vertical spike (jump/land): bypass lerp for Y axis
-            local velDeltaY = math.abs(blendedVel.Y - h.smoothVel.Y)
-            local lerpFactor = velDeltaY > 12 and 0.92 or 0.80
-            h.smoothVel = h.smoothVel:Lerp(blendedVel, lerpFactor)
-
-            local rawAccel = (h.smoothVel - h.lastVel) / dt
-            -- Higher clamp: sprinting direction changes can spike to ~600 studs/s²
-            if rawAccel.Magnitude > 600 then
-                rawAccel = rawAccel.Unit * 600
-            end
-            -- Faster accel tracking for jumps/sprints
-            h.smoothAccel = h.smoothAccel:Lerp(rawAccel, 0.40)
-            h.lastVel = h.smoothVel
-        end
-
-        h.lastPos = pos
-        h.lastT = now
-        return h.smoothVel, h.smoothAccel
-    end
-
-    local function getSmoothedVel(root)
-        local v = select(1, updateAndGetMotion(root))
-        return v
-    end
-
-    local function predictPos(partPos, vel, originPos, opts)
+    -- Clean, jitter-free velocity + ping prediction (ported from 1.6)
+    local function predictPos(partPos, vel, camPos, opts)
         opts = opts or {}
         local usePred = (opts.predictFlag and ApexEngine.Flags[opts.predictFlag]) ~= false
         if not usePred then return partPos end
-
-        local bulletSpeed = math.max(ApexEngine.Flags["sa_bulletspeed"] or 600, 1)
-        local lagSec = getLagSeconds(opts.lagFlag or "sa_lag_comp", opts.defaultLagMs or 50)
-        local accel = opts.accel or Vector3.zero
-        local useAccel = (ApexEngine.Flags["sa_lead_accel"] ~= false) and (opts.allowAccel ~= false)
-
-        -- First pass: estimate travel time using current part position
-        local dist1 = (partPos - originPos).Magnitude
-        local t1 = dist1 / bulletSpeed + lagSec
-        local pred1 = partPos + vel * t1
-        if useAccel then pred1 = pred1 + accel * (0.5 * t1 * t1) end
-
-        -- Second pass: refine using predicted position distance (corrects for target movement)
-        local dist2 = (pred1 - originPos).Magnitude
-        local t2 = dist2 / bulletSpeed + lagSec
-        local pred2 = partPos + vel * t2
-        if useAccel then pred2 = pred2 + accel * (0.5 * t2 * t2) end
-
-        return pred2
+        local bulletSpeed = math.max(ApexEngine.Flags["sa_bulletspeed"] or 2000, 1)
+        local dist = (partPos - camPos).Magnitude
+        local travelTime = dist / bulletSpeed
+        local pingOk, pingVal = pcall(function() return LocalPlayer:GetNetworkPing() end)
+        local pingOffset = math.min(pingOk and type(pingVal) == "number" and pingVal or 0, 0.15)
+        return partPos + vel * (travelTime + pingOffset)
     end
 
     -- ── FOV circle ────────────────────────────────────────────
@@ -2316,28 +2270,19 @@ do
             local origin = (typeof(args[1]) == "Vector3") and args[1] or workspace.CurrentCamera.CFrame.Position
             local camOrigin = workspace.CurrentCamera.CFrame.Position
 
-            -- Silent Aim with Lead & Lag Compensation
+            -- Silent Aim (1.6 snappy hit logic)
             if flags["sa_enabled"] then
                 local saPartName = flags["sa_part"] or "Head"
                 local saFov      = flags["sa_fov"] or 999
                 local saMaxDist  = flags["ab_maxdist"] or 1000
                 local visOnly    = flags["sa_vischeck"] ~= false
-                -- Use math.huge FOV so SA always finds a target regardless of crosshair position
                 local saTarget   = getClosestEnemy(saPartName, saFov >= 999 and math.huge or saFov, saMaxDist)
                 if saTarget then
-                    local saPart = getAimPart(saTarget.char, saPartName)
-                    -- Fallback to Torso then HumanoidRootPart if exact part missing
-                    if not saPart then
-                        saPart = saTarget.char:FindFirstChild("Torso") or saTarget.root
-                    end
+                    local saPart = getR6Part(saTarget.char, saPartName)
                     if saPart and (not visOnly or isPartVisible(saTarget.char, saPart)) then
                         local muzzle = (typeof(args[1]) == "Vector3") and args[1] or camOrigin
-                        local vel, accel = updateAndGetMotion(saTarget.root)
-                        local saPos = predictPos(saPart.Position, vel, muzzle, {
+                        local saPos = predictPos(saPart.Position, saTarget.root.AssemblyLinearVelocity, muzzle, {
                             predictFlag = "sa_predict",
-                            lagFlag = "sa_lag_comp",
-                            defaultLagMs = 50,
-                            accel = accel,
                         })
                         local dir = saPos - muzzle
                         if dir.Magnitude > 0.01 then
@@ -2346,57 +2291,45 @@ do
                         if flags["bullet_tracers"] then
                             task.spawn(drawBulletTracer, muzzle, saPos)
                         end
-                        return orig(self, table.unpack(args))
+                        return orig(self, (table.unpack or unpack)(args))
                     end
                 end
             end
 
-            -- Aimbot shot redirection (uses frame-locked lead/lag-compensated _lockedAimPos)
+            -- Aimbot shot redirection (uses frame-locked predicted _lockedAimPos)
             if flags["ab_enabled"] and isBindHeld(flags["ab_key"] or Enum.KeyCode.E) and not flags["sa_enabled"] then
                 if _lockedAimPos then
                     local muzzle = (typeof(args[1]) == "Vector3") and args[1] or camOrigin
-                    args[3] = (_lockedAimPos - muzzle).Unit
-                end
-            end
-
-            -- Always Headshot / Instant Bullet with Lead & Lag Compensation
-            if flags["always_headshot"] or flags["instant_bullet"] then
-                local cam = workspace.CurrentCamera
-                local bestDist, bestTarget = math.huge, nil
-                for _, e in ipairs(getEnemies()) do
-                    local head = e.char:FindFirstChild("Head")
-                    if head then
-                        local sp, onSc = cam:WorldToViewportPoint(head.Position)
-                        if onSc and sp.Z > 0 then
-                            local vp = cam.ViewportSize
-                            local d = (Vector2.new(sp.X, sp.Y) - Vector2.new(vp.X*0.5, vp.Y*0.5)).Magnitude
-                            if d < bestDist then
-                                bestDist = d
-                                bestTarget = { head = head, root = e.root }
-                            end
-                        end
-                    end
-                end
-                if bestTarget then
-                    local vel, accel = updateAndGetMotion(bestTarget.root)
-                    local targetPos = predictPos(bestTarget.head.Position, vel, camOrigin, {
-                        predictFlag = "sa_predict",
-                        lagFlag = "sa_lag_comp",
-                        defaultLagMs = 75,
-                        accel = accel,
-                    })
-                    if flags["instant_bullet"] then
-                        if #args >= 1 and typeof(args[1]) == "Vector3" then args[1] = targetPos end
-                        camOrigin = targetPos
-                    end
-                    local dir = (targetPos - camOrigin)
+                    local dir = _lockedAimPos - muzzle
                     if dir.Magnitude > 0.01 then
                         args[3] = dir.Unit
                     end
-                    if flags["bullet_tracers"] then
-                        task.spawn(drawBulletTracer, origin, targetPos)
+                end
+            end
+
+            -- Always Headshot / Instant Bullet (1.6 direct target lock)
+            if flags["always_headshot"] or flags["instant_bullet"] then
+                local maxD = tonumber(flags["ab_maxdist"]) or 2000
+                local target = getClosestEnemy("Head", math.huge, maxD)
+                if target then
+                    local head = target.char:FindFirstChild("Head")
+                    if head then
+                        local targetPos = predictPos(head.Position, target.root.AssemblyLinearVelocity, camOrigin, {
+                            predictFlag = "sa_predict",
+                        })
+                        if flags["instant_bullet"] then
+                            if #args >= 1 and typeof(args[1]) == "Vector3" then args[1] = targetPos end
+                            camOrigin = targetPos
+                        end
+                        local dir = targetPos - camOrigin
+                        if dir.Magnitude > 0.01 then
+                            args[3] = dir.Unit
+                        end
+                        if flags["bullet_tracers"] then
+                            task.spawn(drawBulletTracer, origin, targetPos)
+                        end
+                        return orig(self, (table.unpack or unpack)(args))
                     end
-                    return orig(self, table.unpack(args))
                 end
             end
 
@@ -2439,34 +2372,44 @@ do
         end
     end))
 
-    -- Aimbot
-    trackConnection(RunService.RenderStepped:Connect(function(dt)
+    -- Aimbot (1.6 instant zero-jitter lock + smooth tracking)
+    trackConnection(RunService.RenderStepped:Connect(function()
         local flags = ApexEngine.Flags
-        -- Always clear lock at start of frame
         _lockedTarget   = nil
         _lockedAimPos   = nil
         _lockedPartName = nil
 
         if not flags["ab_enabled"] or not isBindHeld(flags["ab_key"] or Enum.KeyCode.E) then return end
         local partName = flags["ab_part"] or "Head"
-        local target = getClosestEnemy(partName, flags["ab_fov"] or 80, flags["ab_maxdist"] or 1000)
+        local maxD = tonumber(flags["ab_maxdist"]) or 1000
+        local target = getClosestEnemy(partName, flags["ab_fov"] or 80, maxD)
         if not target then return end
-        local part = getAimPart(target.char, partName)
+        local part = getR6Part(target.char, partName)
         if not part then return end
         local cam = workspace.CurrentCamera
-        local vel, accel = updateAndGetMotion(target.root)
-        local targetPos = predictPos(part.Position, vel, cam.CFrame.Position, {
-            predictFlag = "ab_predict",
-            lagFlag = "ab_lag_comp",
-            defaultLagMs = 50,
-            accel = accel,
-        })
+        if not cam then return end
+
+        local targetPos = part.Position
+        if flags["ab_predict"] then
+            targetPos = predictPos(part.Position, target.root.AssemblyLinearVelocity, cam.CFrame.Position, {
+                predictFlag = "ab_predict",
+            })
+        end
+
         local sp, onScreen = cam:WorldToViewportPoint(targetPos)
         if not onScreen or sp.Z <= 0 then return end
-        local smooth = math.clamp(1 - (flags["ab_smooth"] or 10) / 50, 0.02, 0.98)
+
+        -- Smoothness 0 - 10: 0 = instant lock with zero jitter, 10 = slowest tracking
+        local smoothVal = math.clamp(tonumber(flags["ab_smooth"]) or 0, 0, 10)
         local w = cam.CFrame
-        cam.CFrame = w:Lerp(CFrame.lookAt(w.Position, targetPos), smooth)
-        -- Lock for this frame so the GunFire hook uses the exact same target + position
+        local goalCF = CFrame.lookAt(w.Position, targetPos)
+        if smoothVal <= 0 then
+            cam.CFrame = goalCF
+        else
+            local alpha = math.clamp(1 / (1 + smoothVal * 2.5), 0.03, 0.95)
+            cam.CFrame = w:Lerp(goalCF, alpha)
+        end
+
         _lockedTarget   = target
         _lockedAimPos   = targetPos
         _lockedPartName = partName
@@ -3781,7 +3724,7 @@ do
             _prevMat, _prevCol, _prevTrans = nil, nil, nil
             return
         end
-        local mat   = flanvgs["vm_material"] or "Forcefield"
+        local mat   = flags["vm_material"] or "Forcefield"
         local col   = flags["vm_color"] or "Cyan"
         local trans = flags["vm_transparency"] or 0
         if not _prevVM or mat ~= _prevMat or col ~= _prevCol or trans ~= _prevTrans then
