@@ -2585,7 +2585,8 @@ do
 	end
 
 	local function saveConfig(name)
-		if not name or name == "" then return end
+		name = tostring(name or "")
+		if name == "" then return end
 		local data = {}
 		for k, v in pairs(Flags) do
 			local t = type(v)
@@ -2606,7 +2607,8 @@ do
 	end
 
 	local function loadConfig(name)
-		if not name or name == "" then return end
+		name = tostring(name or "")
+		if name == "" then return end
 		local raw = readFile(CFG_FOLDER .. "/" .. name .. ".json")
 		if not raw then return end
 		local ok, data = pcall(function() return HttpService:JSONDecode(raw) end)
@@ -2669,15 +2671,15 @@ do
 	end)
 
 	makeButton("Load Selected Config", function()
-		local target = Flags.cfg_sel
-		if not target or target == "" then return end
+		local target = tostring(Flags.cfg_sel or "")
+		if target == "" then return end
 		loadConfig(target)
 		cfgStatus.Text = "Status: Loaded '" .. target .. "'"
 	end)
 
 	makeButton("Delete Selected Config", function()
-		local target = Flags.cfg_sel
-		if not target or target == "" then return end
+		local target = tostring(Flags.cfg_sel or "")
+		if target == "" then return end
 		if type(delfile) == "function" then
 			pcall(function() delfile(CFG_FOLDER .. "/" .. target .. ".json") end)
 		end
