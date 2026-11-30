@@ -2106,7 +2106,11 @@ do
         local dist = (partPos - camPos).Magnitude
         local travelTime = dist / bulletSpeed
         local pingOk, pingVal = pcall(function() return LocalPlayer:GetNetworkPing() end)
-        local pingOffset = math.min(pingOk and pingVal or 0, 0.15)
+        local ping = math.min(pingOk and pingVal or 0, 0.15)
+        -- Scale ping contribution down for fast targets so we don't overshoot
+        local speed = vel.Magnitude
+        local speedScale = math.clamp(1 - (speed / 80), 0, 1)
+        local pingOffset = ping * speedScale
         return partPos + vel * (travelTime + pingOffset)
     end
 
@@ -2212,7 +2216,6 @@ do
         game:GetService("Debris"):AddItem(line, 0.25)
     end
 
-    local _frLastFired = 0
     local _saHooked = false
     trackConnection(RunService.Heartbeat:Connect(function()
         if _saHooked or not GunFire or not hookfunction then return end
@@ -2222,13 +2225,6 @@ do
             local args = {...}
             local flags = ApexEngine.Flags
 
-            -- Fire Rate Changer: block shots that come in too fast
-            local frCooldown = getgenv()._apexFRCooldown or 0
-            if frCooldown > 0 then
-                local now = os.clock()
-                if now - _frLastFired < frCooldown then return end
-                _frLastFired = now
-            end
 
             local origin = (typeof(args[1]) == "Vector3") and args[1] or workspace.CurrentCamera.CFrame.Position
             local camOrigin = workspace.CurrentCamera.CFrame.Position
@@ -3173,20 +3169,32 @@ end
 -- FIRE RATE CHANGER
 -- ============================================================
 do
-    -- We gate rapid fire calls by the configured RPM interval.
-    -- The hook already fires the shot; we just suppress extra calls that come
-    -- in faster than the configured rate by tracking time between shots.
-    -- This works by hooking into the existing GunFire hook via a shared flag.
-    -- We expose _frCooldown so the GunFire hook can read it.
-    getgenv()._apexFRCooldown = 0
+    -- Auto-fires GunFire:FireServer at the configured RPM while LMB is held.
+    -- The GunFire hook cooldown is cleared so it never blocks these shots.
+    getgenv()._apexFRCooldown = 0  -- always 0; we drive timing here
+
+    local _frLastShot = 0
+    local _frFiring   = false
+
     trackConnection(RunService.Heartbeat:Connect(function()
         local flags = ApexEngine.Flags
-        if flags["fr_enabled"] then
-            local rpm = flags["fr_rpm"] or 600
-            getgenv()._apexFRCooldown = 60 / rpm
-        else
-            getgenv()._apexFRCooldown = 0
-        end
+        if not flags["fr_enabled"] then _frFiring = false; return end
+        if not GunFire then return end
+
+        local lmbHeld = UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1)
+        if not lmbHeld then _frFiring = false; return end
+
+        local rpm      = flags["fr_rpm"] or 600
+        local interval = 60 / rpm
+        local now      = os.clock()
+        if now - _frLastShot < interval then return end
+        _frLastShot = now
+
+        -- Build a minimal fire call: origin = camera pos, direction = look vector
+        local cam    = workspace.CurrentCamera
+        local origin = cam.CFrame.Position
+        local dir    = cam.CFrame.LookVector
+        pcall(function() GunFire:FireServer(origin, Vector3.zero, dir) end)
     end))
 end
 
