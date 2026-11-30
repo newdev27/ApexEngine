@@ -1,5 +1,5 @@
 -- ProjectApex_Mobile_v17_1.lua
--- Version: 17.1 | Edition: Mobile (Touch-Friendly + Under-Box Health Bar)
+-- Version: 17.1-v3 | Edition: Mobile (Compact Card + Under-Box Health Bar)
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -13,11 +13,13 @@ local MobileConfig = {
 	BrandTitle = "Project Apex | Full Build",
 	ThemeAccent = Color3.fromRGB(220, 38, 78),
 	PanelBg = Color3.fromRGB(18, 20, 26),
+	CardBg = Color3.fromRGB(26, 29, 38),
 	TextColor = Color3.fromRGB(240, 244, 248),
+	MutedText = Color3.fromRGB(165, 174, 190),
 	HealthBarHeight = 4,
 	HealthBarGap = 4,
 	HealthTextGap = 3,
-	EspUpdateInterval = 0.04, -- Slightly lighter interval for mobile thermals/FPS
+	EspUpdateInterval = 0.04,
 }
 
 local function safeCall(fn, ...)
@@ -39,6 +41,22 @@ ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 ScreenGui.DisplayOrder = 100
 ScreenGui.Parent = CoreGui
 
+local function addCorner(parent, radius)
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(0, radius or 6)
+	c.Parent = parent
+	return c
+end
+
+local function addStroke(parent, color, thickness)
+	local s = Instance.new("UIStroke")
+	s.Color = color or Color3.fromRGB(45, 50, 65)
+	s.Thickness = thickness or 1
+	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	s.Parent = parent
+	return s
+end
+
 -- 1. MOBILE LOADING SCREEN
 local LoadingFrame = Instance.new("Frame")
 LoadingFrame.Name = "MobileLoadingScreen"
@@ -50,7 +68,7 @@ LoadingFrame.Parent = ScreenGui
 
 local TitleLabel = Instance.new("TextLabel")
 TitleLabel.Name = "BrandTitle"
-TitleLabel.Size = UDim2.new(0.9, 0, 0, 34)
+TitleLabel.Size = UDim2.new(0.88, 0, 0, 34)
 TitleLabel.Position = UDim2.fromScale(0.5, 0.41)
 TitleLabel.AnchorPoint = Vector2.new(0.5, 0.5)
 TitleLabel.BackgroundTransparency = 1
@@ -63,7 +81,7 @@ TitleLabel.Parent = LoadingFrame
 
 local BarTrack = Instance.new("Frame")
 BarTrack.Name = "LoadingTrack"
-BarTrack.Size = UDim2.new(0.65, 0, 0, 8)
+BarTrack.Size = UDim2.new(0.56, 0, 0, 8)
 BarTrack.Position = UDim2.fromScale(0.5, 0.50)
 BarTrack.AnchorPoint = Vector2.new(0.5, 0.5)
 BarTrack.BackgroundColor3 = Color3.fromRGB(32, 35, 44)
@@ -71,6 +89,7 @@ BarTrack.BorderSizePixel = 0
 BarTrack.ClipsDescendants = true
 BarTrack.ZIndex = 52
 BarTrack.Parent = LoadingFrame
+addCorner(BarTrack, 4)
 
 local BarFill = Instance.new("Frame")
 BarFill.Name = "LoadingFill"
@@ -80,11 +99,12 @@ BarFill.BackgroundColor3 = MobileConfig.ThemeAccent
 BarFill.BorderSizePixel = 0
 BarFill.ZIndex = 53
 BarFill.Parent = BarTrack
+addCorner(BarFill, 4)
 
 -- 2. MOBILE KEY UI
 local KeyFrame = Instance.new("Frame")
 KeyFrame.Name = "MobileKeySystem"
-KeyFrame.Size = UDim2.new(0.82, 0, 0, 200)
+KeyFrame.Size = UDim2.fromOffset(310, 192)
 KeyFrame.Position = UDim2.fromScale(0.5, 0.5)
 KeyFrame.AnchorPoint = Vector2.new(0.5, 0.5)
 KeyFrame.BackgroundColor3 = MobileConfig.PanelBg
@@ -92,12 +112,14 @@ KeyFrame.BorderSizePixel = 0
 KeyFrame.Visible = false
 KeyFrame.ZIndex = 40
 KeyFrame.Parent = ScreenGui
+addCorner(KeyFrame, 8)
+addStroke(KeyFrame)
 
 local KeyTitle = Instance.new("TextLabel")
 KeyTitle.Size = UDim2.new(1, -24, 0, 28)
 KeyTitle.Position = UDim2.fromOffset(12, 12)
 KeyTitle.BackgroundTransparency = 1
-KeyTitle.Text = MobileConfig.BrandTitle .. " (Mobile v17.1)"
+KeyTitle.Text = MobileConfig.BrandTitle
 KeyTitle.TextColor3 = MobileConfig.TextColor
 KeyTitle.Font = Enum.Font.GothamBold
 KeyTitle.TextSize = 15
@@ -106,11 +128,12 @@ KeyTitle.ZIndex = 41
 KeyTitle.Parent = KeyFrame
 
 local KeyInput = Instance.new("TextBox")
-KeyInput.Size = UDim2.new(1, -24, 0, 40)
+KeyInput.Size = UDim2.new(1, -24, 0, 38)
 KeyInput.Position = UDim2.fromOffset(12, 48)
-KeyInput.BackgroundColor3 = Color3.fromRGB(28, 31, 40)
+KeyInput.BackgroundColor3 = MobileConfig.CardBg
 KeyInput.BorderSizePixel = 0
 KeyInput.PlaceholderText = "Enter key..."
+KeyInput.PlaceholderColor3 = MobileConfig.MutedText
 KeyInput.Text = ""
 KeyInput.TextColor3 = MobileConfig.TextColor
 KeyInput.Font = Enum.Font.Gotham
@@ -118,35 +141,37 @@ KeyInput.TextSize = 14
 KeyInput.ClearTextOnFocus = false
 KeyInput.ZIndex = 41
 KeyInput.Parent = KeyFrame
+addCorner(KeyInput, 6)
 
 local VerifyButton = Instance.new("TextButton")
-VerifyButton.Size = UDim2.new(1, -24, 0, 42)
-VerifyButton.Position = UDim2.fromOffset(12, 98)
+VerifyButton.Size = UDim2.new(1, -24, 0, 38)
+VerifyButton.Position = UDim2.fromOffset(12, 96)
 VerifyButton.BackgroundColor3 = MobileConfig.ThemeAccent
 VerifyButton.BorderSizePixel = 0
 VerifyButton.Text = "Verify Key"
 VerifyButton.TextColor3 = Color3.fromRGB(255, 255, 255)
 VerifyButton.Font = Enum.Font.GothamBold
-VerifyButton.TextSize = 15
+VerifyButton.TextSize = 14
 VerifyButton.ZIndex = 41
 VerifyButton.Parent = KeyFrame
+addCorner(VerifyButton, 6)
 
 local StatusLabel = Instance.new("TextLabel")
 StatusLabel.Size = UDim2.new(1, -24, 0, 24)
-StatusLabel.Position = UDim2.fromOffset(12, 150)
+StatusLabel.Position = UDim2.fromOffset(12, 144)
 StatusLabel.BackgroundTransparency = 1
 StatusLabel.Text = "Ready"
-StatusLabel.TextColor3 = Color3.fromRGB(180, 188, 200)
+StatusLabel.TextColor3 = MobileConfig.MutedText
 StatusLabel.Font = Enum.Font.Gotham
 StatusLabel.TextSize = 13
 StatusLabel.TextXAlignment = Enum.TextXAlignment.Left
 StatusLabel.ZIndex = 41
 StatusLabel.Parent = KeyFrame
 
--- 3. MOBILE MAIN HUB
+-- 3. COMPACT MOBILE MAIN HUB
 local MainFrame = Instance.new("Frame")
 MainFrame.Name = "MobileMainHub"
-MainFrame.Size = UDim2.new(0.75, 0, 0, 220)
+MainFrame.Size = UDim2.fromOffset(290, 175)
 MainFrame.Position = UDim2.fromScale(0.5, 0.5)
 MainFrame.AnchorPoint = Vector2.new(0.5, 0.5)
 MainFrame.BackgroundColor3 = MobileConfig.PanelBg
@@ -154,9 +179,11 @@ MainFrame.BorderSizePixel = 0
 MainFrame.Visible = false
 MainFrame.ZIndex = 20
 MainFrame.Parent = ScreenGui
+addCorner(MainFrame, 8)
+addStroke(MainFrame)
 
 local MainHeader = Instance.new("TextLabel")
-MainHeader.Size = UDim2.new(1, -24, 0, 32)
+MainHeader.Size = UDim2.new(1, -24, 0, 30)
 MainHeader.Position = UDim2.fromOffset(12, 10)
 MainHeader.BackgroundTransparency = 1
 MainHeader.Text = MobileConfig.BrandTitle
@@ -168,8 +195,8 @@ MainHeader.ZIndex = 21
 MainHeader.Parent = MainFrame
 
 local EspToggleBtn = Instance.new("TextButton")
-EspToggleBtn.Size = UDim2.new(0, 160, 0, 40)
-EspToggleBtn.Position = UDim2.fromOffset(12, 54)
+EspToggleBtn.Size = UDim2.new(1, -24, 0, 38)
+EspToggleBtn.Position = UDim2.fromOffset(12, 50)
 EspToggleBtn.BackgroundColor3 = Color3.fromRGB(35, 130, 80)
 EspToggleBtn.BorderSizePixel = 0
 EspToggleBtn.Text = "ESP: ON"
@@ -178,6 +205,7 @@ EspToggleBtn.Font = Enum.Font.GothamBold
 EspToggleBtn.TextSize = 14
 EspToggleBtn.ZIndex = 21
 EspToggleBtn.Parent = MainFrame
+addCorner(EspToggleBtn, 6)
 
 local EspEnabled = true
 EspToggleBtn.MouseButton1Click:Connect(function()
