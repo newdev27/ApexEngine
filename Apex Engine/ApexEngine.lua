@@ -1,4 +1,4 @@
--- Project Apex | Portrait Edition
+-- Project Apex | Full Build
 -- Re-execution safe: cleans prior instances and connections before starting.
 
 local function safeService(name)
@@ -662,6 +662,14 @@ do
 		Parent = loadBox,
 	})
 
+	-- Title row: "Project Apex | Loader"
+	local titleRow = New("Frame", {
+		Size = UDim2.new(1, -sc(24), 0, sc(22)),
+		Position = UDim2.fromOffset(sc(12), sc(12)),
+		BackgroundTransparency = 1,
+		ZIndex = 3,
+		Parent = loadBox,
+	})
 	local lApex = New("TextLabel", {
 		Text = "Project Apex",
 		BackgroundTransparency = 1,
@@ -670,12 +678,11 @@ do
 		TextColor3 = T.Neon,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		AutomaticSize = Enum.AutomaticSize.X,
-		Position = UDim2.fromOffset(sc(12), sc(10)),
-		Size = UDim2.new(0, 0, 0, sc(20)),
+		Position = UDim2.fromOffset(0, 0),
+		Size = UDim2.new(0, 0, 1, 0),
 		ZIndex = 3,
-		Parent = loadBox,
+		Parent = titleRow,
 	})
-
 	local lSub = New("TextLabel", {
 		Text = " | Loader",
 		BackgroundTransparency = 1,
@@ -684,21 +691,20 @@ do
 		TextColor3 = T.Text,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		AutomaticSize = Enum.AutomaticSize.X,
-		Position = UDim2.fromOffset(sc(104), sc(10)),
-		Size = UDim2.new(0, 0, 0, sc(20)),
+		Position = UDim2.fromOffset(sc(96), 0),
+		Size = UDim2.new(0, 0, 1, 0),
 		ZIndex = 3,
-		Parent = loadBox,
+		Parent = titleRow,
 	})
-
 	task.defer(function()
 		if lApex and lSub then
-			lSub.Position = UDim2.fromOffset(sc(12) + lApex.TextBounds.X, sc(10))
+			lSub.Position = UDim2.fromOffset(lApex.TextBounds.X, 0)
 		end
 	end)
 
 	New("Frame", {
 		Size = UDim2.new(1, -sc(24), 0, 1),
-		Position = UDim2.fromOffset(sc(12), sc(33)),
+		Position = UDim2.fromOffset(sc(12), sc(38)),
 		BackgroundColor3 = T.Border,
 		BorderSizePixel = 0,
 		ZIndex = 3,
@@ -712,8 +718,8 @@ do
 		TextSize = sc(11),
 		TextColor3 = T.Dim,
 		TextXAlignment = Enum.TextXAlignment.Left,
-		Position = UDim2.fromOffset(sc(12), sc(50)),
-		Size = UDim2.new(1, -sc(64), 0, sc(18)),
+		Position = UDim2.fromOffset(sc(12), sc(48)),
+		Size = UDim2.new(1, -sc(64), 0, sc(16)),
 		ZIndex = 3,
 		Parent = loadBox,
 	})
@@ -725,14 +731,14 @@ do
 		TextSize = sc(11),
 		TextColor3 = T.Text,
 		TextXAlignment = Enum.TextXAlignment.Right,
-		Position = UDim2.new(1, -sc(52), 0, sc(50)),
-		Size = UDim2.fromOffset(sc(40), sc(18)),
+		Position = UDim2.new(1, -sc(52), 0, sc(48)),
+		Size = UDim2.fromOffset(sc(40), sc(16)),
 		ZIndex = 3,
 		Parent = loadBox,
 	})
 
 	local barBg = New("Frame", {
-		Position = UDim2.fromOffset(sc(12), sc(76)),
+		Position = UDim2.fromOffset(sc(12), sc(70)),
 		Size = UDim2.new(1, -sc(24), 0, sc(10)),
 		BackgroundColor3 = T.Panel,
 		BorderSizePixel = 0,
@@ -757,22 +763,22 @@ do
 	Corner(sc(3), barFill)
 
 	local detailLabel = New("TextLabel", {
-		Text = "Preparing Project Apex portrait modules...",
+		Text = "Preparing Project Apex modules...",
 		BackgroundTransparency = 1,
 		Font = Mono,
 		TextSize = sc(10),
 		TextColor3 = T.Dim,
 		TextXAlignment = Enum.TextXAlignment.Left,
-		Position = UDim2.fromOffset(sc(12), sc(116)),
+		Position = UDim2.fromOffset(sc(12), sc(90)),
 		Size = UDim2.new(1, -sc(24), 0, sc(24)),
 		ZIndex = 3,
 		Parent = loadBox,
 	})
 
 	local steps = {
-		{ p = 0.25, txt = "Initializing", sub = "Checking desktop & input environment..." },
-		{ p = 0.55, txt = "Initializing", sub = "Loading Valuable Material themes..." },
-		{ p = 0.85, txt = "Initializing", sub = "Binding PC keybinds & combat hooks..." },
+		{ p = 0.25, txt = "Initializing", sub = "Checking input environment..." },
+		{ p = 0.55, txt = "Initializing", sub = "Loading themes & UI..." },
+		{ p = 0.85, txt = "Initializing", sub = "Binding keybinds & combat hooks..." },
 		{ p = 1.00, txt = "Complete",     sub = "Ready for key verification." },
 	}
 
@@ -1168,7 +1174,7 @@ local titleApex = New("TextLabel", {
 bindTheme(titleApex, "TextColor3", "Neon")
 
 local titleSub = New("TextLabel", {
-	Text = " | Portrait",
+	Text = " | Full Build",
 	BackgroundTransparency = 1,
 	Font = Mono,
 	TextSize = sc(10),
@@ -2242,9 +2248,9 @@ makeStatLabel("Layout", "Portrait (PC)")
 makeStatLabel("Experience", GAME_NAME)
 makeStatLabel("Account", (LocalPlayer and LocalPlayer.Name) or "Unknown")
 makeStatLabel("Key Tier", ActiveKeyInfo.tierLabel or "Lifetime")
-local stThemeStat = makeStatLabel("Active Material", CurrentMaterialTheme)
+local stThemeStat = makeStatLabel("Current Theme", CurrentMaterialTheme)
 onThemeChanged(function(tName)
-	stThemeStat.Set(tName)
+	if stThemeStat then stThemeStat.Set(tName) end
 end)
 
 do
@@ -2543,7 +2549,6 @@ makeSection("Valuable Materials Theme")
 makeDropdown("Material Theme", "ui_theme", MATERIAL_ORDER, function(selected)
 	applyMaterialTheme(selected)
 end)
-makeInfoLabel("Progression: Coal -> Copper -> Iron -> Gold -> Diamond -> Ruby -> Emerald")
 
 makeSection("Interface & Keybinds")
 makeKeybind("Toggle UI Key", "hide_key", function(key)
@@ -4711,5 +4716,5 @@ do
 	end
 end
 
-print("[Project Apex] Portrait Edition Loaded (" .. CurrentMaterialTheme .. " Theme).")
+print("[Project Apex] Full Build Loaded (" .. CurrentMaterialTheme .. " Theme).")
 return ProjectApex
