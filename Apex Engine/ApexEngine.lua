@@ -1,6 +1,3 @@
--- Project Apex | Full Build
--- Re-execution safe: cleans prior instances and connections before starting.
-
 local function safeService(name)
 	local ok, svc = pcall(function() return game:GetService(name) end)
 	return ok and svc or nil
@@ -34,7 +31,9 @@ local _guis = {}
 local _unloaded = false
 
 local function trackConnection(c)
-	_runtimeConnections[#_runtimeConnections + 1] = c
+	if c then
+		_runtimeConnections[#_runtimeConnections + 1] = c
+	end
 	return c
 end
 
@@ -108,7 +107,6 @@ local GAME_IDS = {
 local GAME_NAME = GAME_IDS[tostring(game.PlaceId)] or "Unknown"
 
 -- ── Valuable Materials Theme Presets ──────────────────────
--- Progression: Coal -> Copper -> Iron -> Gold -> Diamond -> Ruby -> Emerald
 local MATERIAL_ORDER = { "Coal", "Copper", "Iron", "Gold", "Diamond", "Ruby", "Emerald" }
 
 local MATERIAL_THEMES = {
@@ -239,7 +237,7 @@ local function onThemeChanged(fn)
 	_themeListeners[#_themeListeners + 1] = fn
 end
 
--- ── UI Helpers (Mobile Style) ─────────────────────────────
+-- ── UI Helpers ────────────────────────────────────────────
 local Mono = Enum.Font.RobotoMono
 local MonoBold = Enum.Font.RobotoMono
 
@@ -288,7 +286,7 @@ end
 local ProjectApex = {
 	Flags = {
 		ui_theme = "Ruby",
-		-- Combat: Aimbot & Silent Aim
+		-- Combat: Aimbot & Silent Aim (Unified FOV)
 		ab_enabled = false,
 		ab_key = Enum.KeyCode.E,
 		ab_part = "Head",
@@ -297,13 +295,9 @@ local ProjectApex = {
 		ab_predict = true,
 		ab_smooth = 10,
 		ab_lag_comp = 50,
-		ab_camlock = false,
-		ab_camlock_key = Enum.KeyCode.F,
-		ab_camlock_smooth = 10,
 		sa_enabled = false,
 		sa_key = nil,
 		sa_part = "Head",
-		sa_fov = 999,
 		sa_fov_show = true,
 		sa_predict = true,
 		sa_vischeck = true,
@@ -315,7 +309,6 @@ local ProjectApex = {
 		no_spread = false,
 		always_headshot = false,
 		instant_bullet = false,
-		bullet_tracers = false,
 		fr_enabled = false,
 		fr_rpm = 600,
 		tb_enabled = false,
@@ -335,7 +328,7 @@ local ProjectApex = {
 		esp_maxdist = 1500,
 		esp_textsize = 12,
 		tc_enabled = true,
-		-- Visual: Extra & Crosshair & Snapline
+		-- Visual: Extra & Crosshair
 		esp_chams = false,
 		esp_fill_col = Color3.fromRGB(255, 60, 90),
 		esp_fill_opacity = 50,
@@ -348,10 +341,6 @@ local ProjectApex = {
 		crosshair_gap = 4,
 		crosshair_size = 8,
 		crosshair_thick = 1,
-		snap_enabled = false,
-		snap_col = Color3.fromRGB(255, 200, 0),
-		snap_origin = "Bottom",
-		snap_thick = 1,
 		-- World ESP
 		wesp_harv = false,
 		wesp_ore = false,
@@ -409,6 +398,7 @@ local ProjectApex = {
 		hide_key = Enum.KeyCode.RightShift,
 		m_watermark = true,
 		m_keybind_list = true,
+		cfg_sel = "default",
 		cfg_autoload = false,
 	},
 	ToggleKey = Enum.KeyCode.RightShift,
@@ -450,7 +440,7 @@ end
 
 ProjectApex.ApplyTheme = applyMaterialTheme
 
--- ── Key System & Validation (Mobile Visual Style) ─────────
+-- ── File & Key Helpers ────────────────────────────────────
 local KEY_FILE  = "ProjectApex/key.dat"
 local HWID_FILE = "ProjectApex/hwid.dat"
 local LEGACY_KEY_FILE  = "ApexEngine/key.dat"
@@ -484,27 +474,44 @@ local function getHWID()
 	return (ok and id or "unknown") .. "_" .. tostring(uid)
 end
 
-local function readFile(p)
-	if type(isfile) == "function" and type(readfile) == "function" then
-		local okEx, ex = pcall(isfile, p)
-		if okEx and ex then
-			local ok, d = pcall(readfile, p)
-			if ok then return d end
+local function ensureFolderTree(filePath)
+	if type(makefolder) ~= "function" then return end
+	local clean = tostring(filePath):gsub("\\", "/")
+	local parts = {}
+	for part in clean:gmatch("[^/]+") do
+		parts[#parts + 1] = part
+	end
+	local cur = ""
+	for i = 1, #parts - 1 do
+		cur = (cur == "") and parts[i] or (cur .. "/" .. parts[i])
+		local exists = false
+		if type(isfolder) == "function" then
+			local okF, isF = pcall(isfolder, cur)
+			exists = okF and isF == true
+		end
+		if not exists then
+			pcall(makefolder, cur)
 		end
 	end
-	return nil
+end
+
+local function readFile(p)
+	if type(readfile) ~= "function" then return nil end
+	local exists = true
+	if type(isfile) == "function" then
+		local okEx, ex = pcall(isfile, p)
+		exists = okEx and ex == true
+	end
+	if not exists then return nil end
+	local ok, d = pcall(readfile, p)
+	return (ok and type(d) == "string") and d or nil
 end
 
 local function writeFile(p, d)
-	if type(writefile) == "function" then
-		pcall(function()
-			if type(makefolder) == "function" then
-				local folder = p:match("^(.-)/[^/]+$")
-				if folder and folder ~= "" then pcall(makefolder, folder) end
-			end
-			writefile(p, d)
-		end)
-	end
+	if type(writefile) ~= "function" then return false end
+	ensureFolderTree(p)
+	local ok = pcall(writefile, p, d)
+	return ok == true
 end
 
 local function validFormat(k)
@@ -624,7 +631,7 @@ local function validateKey(inputKey)
 end
 
 -- ══════════════════════════════════════════════════════════
--- 1. LOADING SCREEN (Mobile Visual Style - 320x172)
+-- 1. LOADING SCREEN (Fast & Non-Blocking)
 -- ══════════════════════════════════════════════════════════
 do
 	local loadGui = New("ScreenGui", {
@@ -662,7 +669,6 @@ do
 		Parent = loadBox,
 	})
 
-	-- Title row: "Project Apex | Loader"
 	local titleRow = New("Frame", {
 		Size = UDim2.new(1, -sc(24), 0, sc(22)),
 		Position = UDim2.fromOffset(sc(12), sc(12)),
@@ -776,28 +782,26 @@ do
 	})
 
 	local steps = {
-		{ p = 0.25, txt = "Initializing", sub = "Checking input environment..." },
-		{ p = 0.55, txt = "Initializing", sub = "Loading themes & UI..." },
-		{ p = 0.85, txt = "Initializing", sub = "Binding keybinds & combat hooks..." },
-		{ p = 1.00, txt = "Complete",     sub = "Ready for key verification." },
+		{ p = 0.35, txt = "Initializing", sub = "Checking environment..." },
+		{ p = 0.70, txt = "Initializing", sub = "Loading UI & caches..." },
+		{ p = 1.00, txt = "Complete",     sub = "Ready." },
 	}
 
 	for _, st in ipairs(steps) do
 		initLabel.Text = st.txt
 		detailLabel.Text = st.sub
 		pctLabel.Text = tostring(math.floor(st.p * 100)) .. "%"
-		Tween(barFill, 0.20, { Size = UDim2.new(st.p, 0, 1, 0) })
-		task.wait(0.22)
+		Tween(barFill, 0.12, { Size = UDim2.new(st.p, 0, 1, 0) })
+		task.wait(0.12)
 	end
 
+	Tween(backdrop, 0.12, { BackgroundTransparency = 1 })
 	task.wait(0.12)
-	Tween(backdrop, 0.18, { BackgroundTransparency = 1 })
-	task.wait(0.20)
 	loadGui:Destroy()
 end
 
 -- ══════════════════════════════════════════════════════════
--- 2. KEY SYSTEM & VALIDATION UI (Mobile Style - 320x186)
+-- 2. KEY SYSTEM & VALIDATION UI
 -- ══════════════════════════════════════════════════════════
 do
 	local authed = false
@@ -889,7 +893,6 @@ do
 			end
 		end)
 
-		-- Drag key window
 		do
 			local dragging, dragStart, winStart
 			kHeader.InputBegan:Connect(function(i)
@@ -899,17 +902,21 @@ do
 					winStart = win.Position
 				end
 			end)
-			UserInputService.InputChanged:Connect(function(i)
+			local c1 = UserInputService.InputChanged:Connect(function(i)
 				if not dragging then return end
 				if i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch then
 					local d = i.Position - dragStart
 					win.Position = UDim2.new(winStart.X.Scale, winStart.X.Offset + d.X, winStart.Y.Scale, winStart.Y.Offset + d.Y)
 				end
 			end)
-			UserInputService.InputEnded:Connect(function(i)
+			local c2 = UserInputService.InputEnded:Connect(function(i)
 				if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
 					dragging = false
 				end
+			end)
+			kg.Destroying:Connect(function()
+				c1:Disconnect()
+				c2:Disconnect()
 			end)
 		end
 
@@ -1040,7 +1047,7 @@ do
 			ActiveKeyInfo = info
 			statusLbl.Text = "Authenticated (" .. tostring(info.tierLabel) .. ")"
 			statusLbl.TextColor3 = T.Success
-			task.delay(0.25, function()
+			task.delay(0.2, function()
 				kg:Destroy()
 				done = true
 			end)
@@ -1063,7 +1070,7 @@ do
 					local orig = win.Position
 					for _, ox in ipairs({ -5, 5, -3, 3, 0 }) do
 						win.Position = UDim2.new(orig.X.Scale, orig.X.Offset + ox, orig.Y.Scale, orig.Y.Offset)
-						task.wait(0.035)
+						task.wait(0.03)
 					end
 					submitting = false
 				end
@@ -1090,7 +1097,7 @@ do
 end
 
 -- ══════════════════════════════════════════════════════════
--- 3. MAIN PORTRAIT UI (Mobile Visual Language, Portrait Layout)
+-- 3. MAIN PORTRAIT UI
 -- ══════════════════════════════════════════════════════════
 local rootGui = New("ScreenGui", {
 	Name = "ProjectApexUI",
@@ -1119,19 +1126,26 @@ local panelStroke = New("UIStroke", { Color = T.Border, Thickness = 1, ApplyStro
 bindTheme(panelStroke, "Color", "Border")
 
 local panelScale = New("UIScale", { Parent = panel })
-trackConnection(RunService.RenderStepped:Connect(function()
-	if _unloaded then return end
+do
+	local function updateScale()
+		local cam = workspace.CurrentCamera
+		if not cam then return end
+		local v = cam.ViewportSize
+		local s = math.min((v.X - 20) / PANEL_W, (v.Y - 20) / PANEL_H, 1.15)
+		panelScale.Scale = math.max(0.55, s)
+	end
+	updateScale()
 	local cam = workspace.CurrentCamera
-	if not cam then return end
-	local v = cam.ViewportSize
-	local s = math.min((v.X - 20) / PANEL_W, (v.Y - 20) / PANEL_H, 1.15)
-	panelScale.Scale = math.max(0.55, s)
-end))
+	if cam then
+		trackConnection(cam:GetPropertyChangedSignal("ViewportSize"):Connect(updateScale))
+	end
+end
 
 -- PC Toggle Keybind (RightShift default, customizable in Config tab)
 trackConnection(UserInputService.InputBegan:Connect(function(input, gp)
 	if _unloaded then return end
-	if not gp and input.KeyCode == ProjectApex.ToggleKey then
+	if gp or UserInputService:GetFocusedTextBox() then return end
+	if input.KeyCode == ProjectApex.ToggleKey then
 		panel.Visible = not panel.Visible
 	end
 end))
@@ -1240,7 +1254,7 @@ do
 	end))
 end
 
--- Navigation Tabs (Mobile Horizontal Strip)
+-- Navigation Tabs
 local TAB_NAMES = { "Stats", "Combat", "Visual", "World", "Player", "Config" }
 local TAB_H = sc(24)
 local tabBar = New("Frame", {
@@ -1280,7 +1294,7 @@ New("UIListLayout", {
 	Parent = tabScroll,
 })
 
--- Portrait Single-Column Scroll Container (Full Width Cards)
+-- Portrait Single-Column Scroll Container
 local FOOTER_H = sc(26)
 local BODY_TOP = TOP + TAB_H + sc(6)
 local BODY_PAD = sc(6)
@@ -1352,7 +1366,7 @@ local footerLic = New("TextLabel", {
 })
 bindTheme(footerLic, "TextColor3", "Accent")
 
--- Live license countdown updater
+-- Live license countdown updater (1s interval)
 do
 	local function updateLicFooter()
 		local expiresAt = ActiveKeyInfo.expiresAt
@@ -1390,7 +1404,7 @@ do
 	end))
 end
 
--- ── Portrait Component Builders (Mobile Style) ────────────
+-- ── Portrait Component Builders ───────────────────────────
 local tabCards = {}
 local tabBtns = {}
 local tabUnderline = {}
@@ -1914,7 +1928,7 @@ local function makeDropdown(label, flagKey, items, onChanged)
 	return api
 end
 
--- PC Keybind Assignment Widget (Mobile Card Visuals + Full PC Input Listener)
+-- PC Keybind Assignment Widget (Single Global Listener for O(1) Input Handling)
 local function keyDisplayName(k)
 	if not k then return "None" end
 	if k == Enum.UserInputType.MouseButton2 then return "RMB" end
@@ -1923,6 +1937,44 @@ local function keyDisplayName(k)
 	if typeof(k) == "EnumItem" then return k.Name end
 	return tostring(k)
 end
+
+local _activeKeybindListener = nil
+local _keybindEntries = {}
+
+trackConnection(UserInputService.InputBegan:Connect(function(i, gp)
+	if _unloaded then return end
+
+	if _activeKeybindListener then
+		if i.UserInputType == Enum.UserInputType.Keyboard then
+			local newKey = (i.KeyCode ~= Enum.KeyCode.Escape and i.KeyCode ~= Enum.KeyCode.Backspace) and i.KeyCode or nil
+			_activeKeybindListener(newKey)
+			_activeKeybindListener = nil
+		elseif i.UserInputType == Enum.UserInputType.MouseButton2 or i.UserInputType == Enum.UserInputType.MouseButton3 then
+			_activeKeybindListener(i.UserInputType)
+			_activeKeybindListener = nil
+		end
+		return
+	end
+
+	if gp or UserInputService:GetFocusedTextBox() then return end
+
+	for _, entry in ipairs(_keybindEntries) do
+		local key = entry.getKey()
+		if key then
+			local matched = false
+			if typeof(key) == "EnumItem" then
+				if key.EnumType == Enum.KeyCode and i.KeyCode == key then
+					matched = true
+				elseif key.EnumType == Enum.UserInputType and i.UserInputType == key then
+					matched = true
+				end
+			end
+			if matched and entry.onPressed then
+				task.spawn(entry.onPressed, key)
+			end
+		end
+	end
+end))
 
 local function makeKeybind(label, flagKey, onPressed)
 	local key = Flags[flagKey]
@@ -1959,45 +2011,35 @@ local function makeKeybind(label, flagKey, onPressed)
 	local bStroke = New("UIStroke", { Color = T.Border, Thickness = 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = btn })
 	bindTheme(bStroke, "Color", "Border")
 
-	local listening = false
+	local function applyNewKey(newKey)
+		key = newKey
+		Flags[flagKey] = newKey
+		btn.Text = keyDisplayName(newKey)
+		bStroke.Color = T.Border
+	end
+
 	btn.Activated:Connect(function()
-		listening = true
 		btn.Text = "[ ... ]"
 		bStroke.Color = T.Accent
-	end)
-
-	trackConnection(UserInputService.InputBegan:Connect(function(i, gp)
-		if _unloaded then return end
-		if listening then
-			if i.UserInputType == Enum.UserInputType.Keyboard then
-				listening = false
-				key = (i.KeyCode ~= Enum.KeyCode.Escape) and i.KeyCode or nil
-				btn.Text = keyDisplayName(key)
-				bStroke.Color = T.Border
-				Flags[flagKey] = key
-				if onPressed and key then task.spawn(onPressed, key) end
-			elseif i.UserInputType == Enum.UserInputType.MouseButton2 or i.UserInputType == Enum.UserInputType.MouseButton3 then
-				listening = false
-				key = i.UserInputType
-				btn.Text = keyDisplayName(key)
-				bStroke.Color = T.Border
-				Flags[flagKey] = key
-				if onPressed and key then task.spawn(onPressed, key) end
-			end
-		elseif not gp and onPressed and key then
-			local isKey = (typeof(key) == "EnumItem" and key.EnumType == Enum.KeyCode and i.KeyCode == key)
-			local isMouse = (typeof(key) == "EnumItem" and key.EnumType == Enum.UserInputType and i.UserInputType == key)
-			if isKey or isMouse then
-				task.spawn(onPressed, key)
+		_activeKeybindListener = function(newKey)
+			applyNewKey(newKey)
+			if flagKey == "hide_key" and newKey then
+				ProjectApex.ToggleKey = newKey
 			end
 		end
-	end))
+	end)
+
+	_keybindEntries[#_keybindEntries + 1] = {
+		getKey = function() return key end,
+		onPressed = onPressed,
+	}
 
 	local api = {
 		Set = function(_, newKey)
-			key = newKey
-			Flags[flagKey] = newKey
-			btn.Text = keyDisplayName(newKey)
+			applyNewKey(newKey)
+			if flagKey == "hide_key" and newKey then
+				ProjectApex.ToggleKey = newKey
+			end
 		end,
 		Get = function() return key end,
 	}
@@ -2037,7 +2079,6 @@ local function makeColorPicker(label, flagKey, onChanged)
 	local pStroke = New("UIStroke", { Color = T.Border, Thickness = 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = prev })
 	bindTheme(pStroke, "Color", "Border")
 
-	-- Inline expandable HSV bar (clean portrait fit)
 	local pickerBox = New("Frame", {
 		Size = UDim2.new(1, 0, 0, sc(52)),
 		BackgroundColor3 = T.Bg,
@@ -2231,7 +2272,7 @@ for i, name in ipairs(TAB_NAMES) do
 end
 
 -- ══════════════════════════════════════════════════════════
--- POPULATE PORTRAIT TABS (ALL PC FEATURES PRESERVED)
+-- POPULATE PORTRAIT TABS
 -- ══════════════════════════════════════════════════════════
 
 -- 1. STATS TAB
@@ -2253,55 +2294,25 @@ onThemeChanged(function(tName)
 	if stThemeStat then stThemeStat.Set(tName) end
 end)
 
-do
-	local _t0 = os.clock()
-	local _fr = 0
-	local _samp = _t0
-	trackConnection(RunService.RenderStepped:Connect(function()
-		if _unloaded then return end
-		_fr += 1
-	end))
-	local _st = 0
-	trackConnection(RunService.Heartbeat:Connect(function(dt)
-		if _unloaded then return end
-		_st += dt
-		if _st < 0.5 then return end
-		_st = 0
-		local now = os.clock()
-		local e = math.floor(now - _t0)
-		local fps = math.floor(_fr / math.max(now - _samp, 0.001) + 0.5)
-		_fr = 0
-		_samp = now
-		stTime.Set(string.format("%d:%02d", math.floor(e / 60), e % 60))
-		stFps.Set(tostring(fps) .. " FPS")
-		stPl.Set(tostring(#Players:GetPlayers()))
-		local pingOk, pingVal = pcall(function() return LocalPlayer:GetNetworkPing() end)
-		stPing.Set((pingOk and math.floor(pingVal * 1000) or 0) .. " ms")
-	end))
-end
-
 -- 2. COMBAT TAB
 recTab = "Combat"
 makeSection("Aimbot")
 makeToggle("Enabled", "ab_enabled")
-makeKeybind("Aimbot Key", "ab_key")
+makeKeybind("Aimbot Hold Key", "ab_key")
 makeDropdown("Aim Part", "ab_part", { "Head", "Torso", "Left Arm", "Right Arm", "Left Leg", "Right Leg" })
-makeSlider("FOV", "ab_fov", 10, 500, 0, "px")
+makeSlider("FOV (Aimbot & Silent)", "ab_fov", 10, 500, 0, "px")
 makeSlider("Max Distance", "ab_maxdist", 50, 2000, 0, "m")
 makeToggle("Prediction", "ab_predict")
 makeSlider("Smoothness", "ab_smooth", 1, 50, 0)
 makeSlider("AB Lag Comp", "ab_lag_comp", 0, 250, 0, "ms")
-makeSep()
-makeToggle("Camlock", "ab_camlock")
-makeKeybind("Camlock Key", "ab_camlock_key")
-makeSlider("Camlock Smooth", "ab_camlock_smooth", 1, 50, 0)
 
 makeSection("Silent Aim")
 makeToggle("Silent Aim", "sa_enabled")
-makeKeybind("Silent Aim Key", "sa_key")
+makeKeybind("Silent Aim Toggle Key", "sa_key", function()
+	setFlag("sa_enabled", not Flags.sa_enabled)
+end)
 makeDropdown("SA Part", "sa_part", { "Head", "Torso", "Left Arm", "Right Arm", "Left Leg", "Right Leg" })
-makeSlider("SA FOV", "sa_fov", 10, 999, 0, "px")
-makeToggle("Show SA FOV", "sa_fov_show")
+makeToggle("Show FOV Circle", "sa_fov_show")
 makeToggle("SA Prediction", "sa_predict")
 makeToggle("SA Vis Check", "sa_vischeck")
 makeSlider("Bullet Speed", "sa_bulletspeed", 200, 5000, 0, " sps")
@@ -2313,13 +2324,12 @@ makeToggle("No Recoil", "no_recoil")
 makeToggle("No Spread", "no_spread")
 makeToggle("Always Headshot", "always_headshot")
 makeToggle("Instant Bullet", "instant_bullet")
-makeToggle("Bullet Tracers", "bullet_tracers")
 makeSep()
 makeToggle("Fire Rate Changer", "fr_enabled")
 makeSlider("Fire Rate", "fr_rpm", 250, 1500, 0, " RPM")
 makeSep()
 makeToggle("Triggerbot", "tb_enabled")
-makeKeybind("Triggerbot Key", "tb_key")
+makeKeybind("Triggerbot Hold Key", "tb_key")
 makeSlider("Trigger FOV", "tb_fov", 1, 60, 0, "px")
 makeSlider("Reaction Delay", "tb_delay", 0, 500, 0, "ms")
 makeSlider("TB Max Distance", "tb_maxdist", 50, 2000, 0, "m")
@@ -2349,11 +2359,6 @@ makeSep()
 makeToggle("Tracers", "esp_tracer")
 makeColorPicker("Tracer Color", "esp_tracer_col")
 makeDropdown("Tracer Origin", "esp_tracer_origin", { "Bottom", "Center", "Mouse" })
-makeSep()
-makeToggle("Snapline", "snap_enabled")
-makeColorPicker("Snapline Color", "snap_col")
-makeDropdown("Snapline Origin", "snap_origin", { "Bottom", "Center" })
-makeSlider("Snapline Thick", "snap_thick", 1, 5, 0, "px")
 makeSep()
 makeToggle("Crosshair", "crosshair_enabled")
 makeColorPicker("CH Color", "crosshair_col")
@@ -2561,8 +2566,11 @@ makeToggle("Auto Load Config", "cfg_autoload")
 makeSection("Config Manager")
 do
 	local CFG_FOLDER = "ProjectApex/configs"
-	if type(isfolder) == "function" and not isfolder(CFG_FOLDER) then
-		pcall(function() makefolder(CFG_FOLDER) end)
+	local CFG_META   = "ProjectApex/autoload.dat"
+	ensureFolderTree(CFG_FOLDER .. "/init.txt")
+
+	local function hasFileIO()
+		return type(writefile) == "function" and type(readfile) == "function"
 	end
 
 	local function listConfigs()
@@ -2571,7 +2579,7 @@ do
 		if type(listfiles) == "function" then
 			pcall(function()
 				for _, f in ipairs(listfiles(CFG_FOLDER)) do
-					local n = tostring(f):match("([^/\\]+)%.json$")
+					local n = tostring(f):gsub("\\", "/"):match("([^/]+)%.json$")
 					if n and not seen[n] then
 						seen[n] = true
 						list[#list + 1] = n
@@ -2579,16 +2587,22 @@ do
 				end
 			end)
 		end
-		if #list == 0 then list = { "default" } end
+		if not seen["default"] then
+			list[#list + 1] = "default"
+		end
 		table.sort(list)
 		return list
 	end
 
 	local function saveConfig(name)
-		name = tostring(name or "")
-		if name == "" then return end
+		name = tostring(name or ""):gsub("[^%w_%-]", "_")
+		if name == "" then name = "default" end
+		if not hasFileIO() then
+			return false, "Executor lacks file IO (writefile)"
+		end
 		local data = {}
 		for k, v in pairs(Flags) do
+			if k == "cfg_sel" then continue end
 			local t = type(v)
 			if t == "boolean" or t == "number" or t == "string" then
 				data[k] = v
@@ -2602,39 +2616,59 @@ do
 			end
 		end
 		local okEnc, encoded = pcall(function() return HttpService:JSONEncode(data) end)
-		if okEnc and encoded then
-			writeFile(CFG_FOLDER .. "/" .. name .. ".json", encoded)
+		if not okEnc or not encoded then
+			return false, "Failed to encode JSON"
 		end
+		local okWrite = writeFile(CFG_FOLDER .. "/" .. name .. ".json", encoded)
+		if not okWrite then
+			return false, "Failed writing file"
+		end
+		return true, name
 	end
 
 	local function loadConfig(name)
-		name = tostring(name or "")
-		if name == "" then return end
+		name = tostring(name or ""):gsub("[^%w_%-]", "_")
+		if name == "" then name = "default" end
+		if not hasFileIO() then
+			return false, "Executor lacks file IO (readfile)"
+		end
 		local raw = readFile(CFG_FOLDER .. "/" .. name .. ".json")
-		if not raw then return end
+		if not raw or raw == "" then
+			return false, "Config '" .. name .. "' not found"
+		end
 		local ok, data = pcall(function() return HttpService:JSONDecode(raw) end)
-		if not ok or type(data) ~= "table" then return end
+		if not ok or type(data) ~= "table" then
+			return false, "Corrupted config JSON"
+		end
 		for k, v in pairs(data) do
-			if type(v) == "table" then
-				if v.__type == "Color3" then
-					Flags[k] = Color3.new(v.r, v.g, v.b)
-				elseif v.__type == "EnumItem" then
-					local ok2, enumVal = pcall(function() return Enum[v.enum][v.value] end)
-					if ok2 and enumVal then Flags[k] = enumVal end
+			if k ~= "cfg_sel" then
+				if type(v) == "table" then
+					if v.__type == "Color3" then
+						Flags[k] = Color3.new(v.r, v.g, v.b)
+					elseif v.__type == "EnumItem" then
+						local ok2, enumVal = pcall(function() return Enum[v.enum][v.value] end)
+						if ok2 and enumVal then Flags[k] = enumVal end
+					end
+				else
+					Flags[k] = v
 				end
-			else
-				Flags[k] = v
 			end
 		end
 		for k, obj in pairs(_widgetRegistry) do
-			local v = Flags[k]
-			if v ~= nil and type(v) ~= "table" and obj.Set then
-				pcall(function() obj:Set(v) end)
+			if k ~= "cfg_sel" then
+				local v = Flags[k]
+				if v ~= nil and type(v) ~= "table" and obj.Set then
+					pcall(function() obj:Set(v) end)
+				end
 			end
 		end
 		if Flags.ui_theme and MATERIAL_THEMES[Flags.ui_theme] then
 			applyMaterialTheme(Flags.ui_theme)
 		end
+		if Flags.hide_key then
+			ProjectApex.ToggleKey = Flags.hide_key
+		end
+		return true, name
 	end
 
 	local nameRow = makeRow(sc(22))
@@ -2660,24 +2694,39 @@ do
 	bindTheme(nbStroke, "Color", "Border")
 	New("UIPadding", { PaddingLeft = UDim.new(0, sc(6)), PaddingRight = UDim.new(0, sc(6)), Parent = cfgNameBox })
 
-	local cfgDrop = makeDropdown("Selected Config", "cfg_sel", listConfigs())
+	local initialConfigs = listConfigs()
+	Flags.cfg_sel = Flags.cfg_sel or initialConfigs[1] or "default"
+	local cfgDrop = makeDropdown("Selected Config", "cfg_sel", initialConfigs)
 	local cfgStatus = makeInfoLabel("Status: Ready")
 
 	makeButton("Save / Overwrite Config", function()
 		local typed = (cfgNameBox.Text or ""):gsub("[^%w_%-]", "_")
 		local target = (typed ~= "" and typed) or Flags.cfg_sel or "default"
 		cfgNameBox.Text = ""
-		saveConfig(target)
-		cfgDrop:Refresh(listConfigs())
-		cfgDrop:Set(target)
-		cfgStatus.Text = "Status: Saved '" .. target .. "'"
+		local ok, res = saveConfig(target)
+		if ok then
+			cfgDrop:Refresh(listConfigs())
+			cfgDrop:Set(res)
+			writeFile(CFG_META, res)
+			cfgStatus.Text = "Status: Saved '" .. res .. "'"
+			cfgStatus.TextColor3 = T.Success
+		else
+			cfgStatus.Text = "Error: " .. tostring(res)
+			cfgStatus.TextColor3 = T.Error
+		end
 	end)
 
 	makeButton("Load Selected Config", function()
-		local target = tostring(Flags.cfg_sel or "")
-		if target == "" then return end
-		loadConfig(target)
-		cfgStatus.Text = "Status: Loaded '" .. target .. "'"
+		local target = tostring(Flags.cfg_sel or "default")
+		local ok, res = loadConfig(target)
+		if ok then
+			writeFile(CFG_META, res)
+			cfgStatus.Text = "Status: Loaded '" .. res .. "'"
+			cfgStatus.TextColor3 = T.Success
+		else
+			cfgStatus.Text = "Error: " .. tostring(res)
+			cfgStatus.TextColor3 = T.Error
+		end
 	end)
 
 	makeButton("Delete Selected Config", function()
@@ -2688,13 +2737,22 @@ do
 		end
 		local updated = listConfigs()
 		cfgDrop:Refresh(updated)
-		cfgDrop:Set(updated[1])
+		cfgDrop:Set(updated[1] or "default")
 		cfgStatus.Text = "Status: Deleted '" .. target .. "'"
+		cfgStatus.TextColor3 = T.Dim
 	end)
 
-	if Flags.cfg_autoload and Flags.cfg_sel and Flags.cfg_sel ~= "" then
-		pcall(function() loadConfig(Flags.cfg_sel) end)
-	end
+	-- Auto-load saved config on startup if enabled
+	task.defer(function()
+		local savedAuto = readFile(CFG_META)
+		local target = (savedAuto and savedAuto ~= "") and savedAuto or tostring(Flags.cfg_sel or "default")
+		local ok, res = loadConfig(target)
+		if ok and Flags.cfg_autoload then
+			cfgDrop:Set(res)
+			cfgStatus.Text = "Status: Auto-loaded '" .. res .. "'"
+			cfgStatus.TextColor3 = T.Success
+		end
+	end)
 end
 
 makeSection("Session Control")
@@ -2711,6 +2769,7 @@ showTab("Stats")
 -- ══════════════════════════════════════════════════════════
 -- 4. MOBILE-STYLE ACTIVE KEYBIND LIST HUD
 -- ══════════════════════════════════════════════════════════
+local kbFrame, kbStroke, _kbRows, keyShort
 do
 	local kbGui = New("ScreenGui", {
 		Name = "ProjectApexKeybinds",
@@ -2720,7 +2779,7 @@ do
 		Parent = GetParentGui(),
 	})
 
-	local kbFrame = New("Frame", {
+	kbFrame = New("Frame", {
 		AnchorPoint = Vector2.new(0, 0.5),
 		Position = UDim2.new(0, sc(8), 0.55, 0),
 		Size = UDim2.fromOffset(sc(176), sc(22)),
@@ -2732,7 +2791,7 @@ do
 	})
 	bindTheme(kbFrame, "BackgroundColor3", "Bg")
 	Corner(sc(3), kbFrame)
-	local kbStroke = New("UIStroke", {
+	kbStroke = New("UIStroke", {
 		Color = T.Border,
 		Thickness = 1,
 		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
@@ -2797,7 +2856,6 @@ do
 		Parent = kbList,
 	})
 
-	-- Drag Keybind List HUD
 	do
 		local dragging, dragStart, posStart
 		kbHeader.InputBegan:Connect(function(i)
@@ -2823,7 +2881,6 @@ do
 
 	local KB_ENTRIES = {
 		{ flag = "ab_enabled",        label = "Aimbot",        keyFlag = "ab_key" },
-		{ flag = "ab_camlock",        label = "Camlock",       keyFlag = "ab_camlock_key" },
 		{ flag = "sa_enabled",        label = "Silent Aim",    keyFlag = "sa_key" },
 		{ flag = "tb_enabled",        label = "Triggerbot",    keyFlag = "tb_key" },
 		{ flag = "esp_enabled",       label = "ESP",           keyFlag = nil },
@@ -2845,7 +2902,7 @@ do
 		{ flag = "w_notrees",         label = "No Leaves",     keyFlag = nil },
 	}
 
-	local _kbRows = {}
+	_kbRows = {}
 	for i, entry in ipairs(KB_ENTRIES) do
 		local row = New("Frame", {
 			Size = UDim2.new(1, 0, 0, sc(15)),
@@ -2892,7 +2949,7 @@ do
 		_kbRows[i] = { row = row, dot = dot, nameLbl = nameLbl, keyBadge = keyBadge, entry = entry }
 	end
 
-	local function keyShort(k)
+	keyShort = function(k)
 		if not k then return "" end
 		if k == Enum.UserInputType.MouseButton2 then return "[RMB]" end
 		if k == Enum.UserInputType.MouseButton1 then return "[LMB]" end
@@ -2905,37 +2962,10 @@ do
 		if #n > 5 then return "[" .. n:sub(1, 5) .. "]" end
 		return "[" .. n .. "]"
 	end
-
-	trackConnection(RunService.Heartbeat:Connect(function()
-		if _unloaded then return end
-		kbFrame.Visible = (Flags.m_keybind_list ~= false)
-		if not kbFrame.Visible then return end
-
-		local anyActive = false
-		for _, r in ipairs(_kbRows) do
-			local active = (Flags[r.entry.flag] == true)
-			if active then
-				anyActive = true
-				r.dot.BackgroundColor3 = T.Accent
-				r.nameLbl.TextColor3 = T.Text
-				r.keyBadge.TextColor3 = T.Accent
-			else
-				r.dot.BackgroundColor3 = T.Border
-				r.nameLbl.TextColor3 = T.Dim
-				r.keyBadge.TextColor3 = T.Dim
-			end
-			if r.entry.keyFlag then
-				r.keyBadge.Text = keyShort(Flags[r.entry.keyFlag])
-			else
-				r.keyBadge.Text = active and "[ON]" or ""
-			end
-		end
-		kbStroke.Color = anyActive and T.Accent or T.Border
-	end))
 end
 
 -- ══════════════════════════════════════════════════════════
--- 5. MOBILE-STYLE WATERMARK & TOGGLE NOTICES
+-- 5. WATERMARK & TOGGLE NOTICES (Consolidated Telemetry Loop)
 -- ══════════════════════════════════════════════════════════
 do
 	local wmGui = New("ScreenGui", {
@@ -2982,35 +3012,6 @@ do
 	})
 	bindTheme(wmL, "TextColor3", "Text")
 
-	local _start = os.clock()
-	local _frames = 0
-	local _sample = _start
-	trackConnection(RunService.RenderStepped:Connect(function()
-		if _unloaded then return end
-		_frames += 1
-	end))
-	local _wTick = 0
-	trackConnection(RunService.Heartbeat:Connect(function(dt)
-		if _unloaded then return end
-		wmF.Visible = (Flags.m_watermark ~= false)
-		_wTick += dt
-		if _wTick < 0.5 then return end
-		_wTick = 0
-		if not wmF.Visible then return end
-		local now = os.clock()
-		local e = math.floor(now - _start)
-		local fps = math.floor(_frames / math.max(now - _sample, 0.001) + 0.5)
-		_frames = 0
-		_sample = now
-		local pingOk, pingVal = pcall(function() return LocalPlayer:GetNetworkPing() end)
-		local ms = pingOk and math.floor(pingVal * 1000) or 0
-		wmL.Text = string.format("PROJECT APEX  |  %s  |  %d FPS  |  %dms  |  %d:%02d",
-			CurrentMaterialTheme:upper(), fps, ms, math.floor(e / 60), e % 60)
-	end))
-end
-
--- Notice Popups (Top-Right, Mobile Card Visuals)
-do
 	local noticeGui = New("ScreenGui", {
 		Name = "ProjectApexNotices",
 		ResetOnSpawn = false,
@@ -3037,7 +3038,6 @@ do
 
 	local NOTICE_FLAGS = {
 		{ flag = "ab_enabled",        label = "Aimbot" },
-		{ flag = "ab_camlock",        label = "Camlock" },
 		{ flag = "sa_enabled",        label = "Silent Aim" },
 		{ flag = "tb_enabled",        label = "Triggerbot" },
 		{ flag = "esp_enabled",       label = "ESP" },
@@ -3120,8 +3120,26 @@ do
 		end)
 	end
 
-	trackConnection(RunService.Heartbeat:Connect(function()
+	-- Single lightweight 0.5s telemetry & HUD updater (eliminates redundant RenderStepped counters)
+	local _start = os.clock()
+	local _lastFrameTime = _start
+	local _smoothFps = 60
+	trackConnection(RunService.RenderStepped:Connect(function(dt)
 		if _unloaded then return end
+		if dt > 0 then
+			_smoothFps = _smoothFps * 0.9 + (1 / dt) * 0.1
+		end
+	end))
+
+	local _hudTick = 0
+	trackConnection(RunService.Heartbeat:Connect(function(dt)
+		if _unloaded then return end
+		_hudTick += dt
+		if _hudTick < 0.25 then return end
+		local runFullStats = (_hudTick >= 0.5)
+		if runFullStats then _hudTick = 0 end
+
+		-- Notices
 		for _, entry in ipairs(NOTICE_FLAGS) do
 			local cur = (Flags[entry.flag] == true)
 			local prev = _noticePrev[entry.flag]
@@ -3130,14 +3148,104 @@ do
 			end
 			_noticePrev[entry.flag] = cur
 		end
+
+		-- Keybind List HUD
+		if kbFrame then
+			kbFrame.Visible = (Flags.m_keybind_list ~= false)
+			if kbFrame.Visible then
+				local anyActive = false
+				for _, r in ipairs(_kbRows) do
+					local active = (Flags[r.entry.flag] == true)
+					if active then
+						anyActive = true
+						r.dot.BackgroundColor3 = T.Accent
+						r.nameLbl.TextColor3 = T.Text
+						r.keyBadge.TextColor3 = T.Accent
+					else
+						r.dot.BackgroundColor3 = T.Border
+						r.nameLbl.TextColor3 = T.Dim
+						r.keyBadge.TextColor3 = T.Dim
+					end
+					if r.entry.keyFlag then
+						r.keyBadge.Text = keyShort(Flags[r.entry.keyFlag])
+					else
+						r.keyBadge.Text = active and "[ON]" or ""
+					end
+				end
+				kbStroke.Color = anyActive and T.Accent or T.Border
+			end
+		end
+
+		-- Stats & Watermark (0.5s)
+		if runFullStats then
+			local now = os.clock()
+			local e = math.floor(now - _start)
+			local fps = math.floor(_smoothFps + 0.5)
+			local pingOk, pingVal = pcall(function() return LocalPlayer:GetNetworkPing() end)
+			local ms = pingOk and math.floor(pingVal * 1000) or 0
+
+			if activeTabName == "Stats" and panel.Visible then
+				stTime.Set(string.format("%d:%02d", math.floor(e / 60), e % 60))
+				stFps.Set(tostring(fps) .. " FPS")
+				stPl.Set(tostring(#Players:GetPlayers()))
+				stPing.Set(tostring(ms) .. " ms")
+			end
+
+			wmF.Visible = (Flags.m_watermark ~= false)
+			if wmF.Visible then
+				wmL.Text = string.format("PROJECT APEX  |  %s  |  %d FPS  |  %dms  |  %d:%02d",
+					CurrentMaterialTheme:upper(), fps, ms, math.floor(e / 60), e % 60)
+			end
+		end
 	end))
 end
 
 -- ══════════════════════════════════════════════════════════
--- 6. GAMEPLAY & PC SYSTEMS (FROM APEXENGINE.LUA)
+-- 6. GAMEPLAY & PC SYSTEMS (ULTRA-OPTIMIZED)
 -- ══════════════════════════════════════════════════════════
 
--- ── Combat: Aimbot, Camlock, Silent Aim, Triggerbot, Fire Rate ──
+-- Shared Cached Player Roster (rebuilt every 0.25s instead of per-frame)
+local _cachedPlayers = {}
+local _playerCharCache = {}
+local function rebuildPlayerCache()
+	local myClanId = Flags.tc_enabled and LocalPlayer:GetAttribute("ClanId")
+	local list = {}
+	for _, p in ipairs(Players:GetPlayers()) do
+		if p == LocalPlayer then continue end
+		if myClanId ~= nil and p:GetAttribute("ClanId") == myClanId then continue end
+		local char = p.Character
+		local hum  = char and char:FindFirstChildOfClass("Humanoid")
+		local root = char and char:FindFirstChild("HumanoidRootPart")
+		if char and hum and hum.Health > 0 and root then
+			local head = char:FindFirstChild("Head")
+			local torso = char:FindFirstChild("Torso") or char:FindFirstChild("UpperTorso") or root
+			list[#list + 1] = {
+				player = p,
+				char = char,
+				hum = hum,
+				root = root,
+				head = head,
+				torso = torso,
+			}
+		end
+	end
+	_cachedPlayers = list
+end
+
+do
+	local _pCacheTick = 0
+	rebuildPlayerCache()
+	trackConnection(RunService.Heartbeat:Connect(function(dt)
+		if _unloaded then return end
+		_pCacheTick += dt
+		if _pCacheTick >= 0.25 then
+			_pCacheTick = 0
+			rebuildPlayerCache()
+		end
+	end))
+end
+
+-- ── Combat: Aimbot, Silent Aim (Unified FOV), Triggerbot, Fire Rate ──
 do
 	local GunFire = nil
 	task.spawn(function()
@@ -3147,29 +3255,17 @@ do
 		end
 	end)
 
-	local _enemyCache, _enemyCacheTick = {}, -1
-	local function getEnemies()
-		local now = os.clock()
-		if math.abs(now - _enemyCacheTick) < 0.001 then return _enemyCache end
-		_enemyCacheTick = now
-		local list = {}
-		local myClanId = Flags.tc_enabled and LocalPlayer:GetAttribute("ClanId")
-		for _, p in ipairs(Players:GetPlayers()) do
-			if p == LocalPlayer then continue end
-			if myClanId ~= nil and p:GetAttribute("ClanId") == myClanId then continue end
-			local char = p.Character
-			local hum  = char and char:FindFirstChildOfClass("Humanoid")
-			local root = char and char:FindFirstChild("HumanoidRootPart")
-			if char and hum and hum.Health > 0 and root then
-				list[#list + 1] = { player = p, char = char, hum = hum, root = root }
-			end
-		end
-		_enemyCache = list
-		return list
-	end
-
+	local R6_PARTS = {
+		Head = "Head", Torso = "Torso",
+		["Left Arm"] = "Left Arm", ["Right Arm"] = "Right Arm",
+		["Left Leg"] = "Left Leg", ["Right Leg"] = "Right Leg",
+	}
 	local function getAimPart(char, partName)
-		return char:FindFirstChild(partName)
+		local mapped = R6_PARTS[partName] or partName
+		return char:FindFirstChild(mapped)
+			or char:FindFirstChild("Torso")
+			or char:FindFirstChild("UpperTorso")
+			or char:FindFirstChild("HumanoidRootPart")
 	end
 
 	local function screenDist(worldPos)
@@ -3178,13 +3274,14 @@ do
 		local sp, onScreen = cam:WorldToViewportPoint(worldPos)
 		if not onScreen or sp.Z <= 0 then return math.huge end
 		local vp = cam.ViewportSize
-		return math.sqrt((sp.X - vp.X * 0.5) ^ 2 + (sp.Y - vp.Y * 0.5) ^ 2)
+		local dx, dy = sp.X - vp.X * 0.5, sp.Y - vp.Y * 0.5
+		return math.sqrt(dx * dx + dy * dy)
 	end
 
 	local _visParamsAim = RaycastParams.new()
 	_visParamsAim.FilterType = Enum.RaycastFilterType.Exclude
 	local function isPartVisible(char, targetPart)
-		local part = targetPart or char:FindFirstChild("Head") or char:FindFirstChild("Torso") or char:FindFirstChild("HumanoidRootPart")
+		local part = targetPart or char:FindFirstChild("Head") or char:FindFirstChild("HumanoidRootPart")
 		if not part then return false end
 		local cam = workspace.CurrentCamera
 		if not cam then return false end
@@ -3193,20 +3290,19 @@ do
 		return hit == nil
 	end
 
-	local function isEnemyVisible(e, partName)
-		local part = partName and getAimPart(e.char, partName) or nil
-		return isPartVisible(e.char, part)
-	end
-
 	local function getClosestEnemy(partName, fovPx, maxWorldDist, requireVis)
 		local bestVisible, bestVisibleScore = nil, math.huge
 		local bestAny, bestAnyScore = nil, math.huge
 		local myRoot = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
 		if not myRoot then return nil end
-		for _, e in ipairs(getEnemies()) do
-			local part = getAimPart(e.char, partName or "Head")
+		local myPos = myRoot.Position
+
+		for i = 1, #_cachedPlayers do
+			local e = _cachedPlayers[i]
+			if not e.char.Parent or e.hum.Health <= 0 then continue end
+			local part = (partName == "Head" and e.head) or getAimPart(e.char, partName or "Head")
 			if not part then continue end
-			local worldDist = (part.Position - myRoot.Position).Magnitude
+			local worldDist = (part.Position - myPos).Magnitude
 			if maxWorldDist and worldDist > maxWorldDist then continue end
 			local sd = screenDist(part.Position)
 			if fovPx and fovPx < math.huge and sd > fovPx then continue end
@@ -3244,7 +3340,7 @@ do
 		return partPos + vel * (travelTime + pingOffset)
 	end
 
-	-- FOV Circle (Synced with Material Accent)
+	-- Unified FOV Circle (Used by both Aimbot and Silent Aim)
 	local fovGui = New("ScreenGui", {
 		Name = "ProjectApexFOV",
 		ResetOnSpawn = false,
@@ -3277,7 +3373,7 @@ do
 			local cam = workspace.CurrentCamera
 			if not cam then return end
 			local vp = cam.ViewportSize
-			local fov = showSa and (Flags.sa_fov or 120) or (Flags.ab_fov or 80)
+			local fov = Flags.ab_fov or 80
 			fovCircle.Position = UDim2.fromOffset(vp.X * 0.5, vp.Y * 0.5)
 			fovCircle.Size     = UDim2.fromOffset(fov * 2, fov * 2)
 			fovCircle.Visible  = true
@@ -3286,59 +3382,7 @@ do
 		end
 	end))
 
-	local R6_PARTS = {
-		Head = "Head", Torso = "Torso",
-		["Left Arm"] = "Left Arm", ["Right Arm"] = "Right Arm",
-		["Left Leg"] = "Left Leg", ["Right Leg"] = "Right Leg",
-	}
-	local function getR6Part(char, name)
-		return char:FindFirstChild(R6_PARTS[name] or name)
-			or char:FindFirstChild("Torso")
-			or char:FindFirstChild("HumanoidRootPart")
-	end
-
-	local _tracerGui = New("ScreenGui", {
-		Name = "ProjectApexBulletTracers",
-		ResetOnSpawn = false,
-		IgnoreGuiInset = true,
-		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
-		Parent = GetParentGui(),
-	})
-
-	local function drawBulletTracer(fromWorld, toWorld)
-		local cam = workspace.CurrentCamera
-		if not cam then return end
-		local spA, onA = cam:WorldToViewportPoint(fromWorld)
-		local spB, onB = cam:WorldToViewportPoint(toWorld)
-		local ax, ay = spA.X, spA.Y
-		local bx, by
-		if onB and spB.Z > 0 then
-			bx, by = spB.X, spB.Y
-		else
-			local vp = cam.ViewportSize
-			bx, by = vp.X * 0.5, vp.Y * 0.5
-		end
-		if not onA or spA.Z <= 0 then
-			local vp = cam.ViewportSize
-			ax, ay = vp.X * 0.5, vp.Y
-		end
-		local dx, dy = bx - ax, by - ay
-		local len = math.sqrt(dx * dx + dy * dy)
-		if len < 2 then return end
-		local line = Instance.new("Frame")
-		line.BackgroundColor3 = Flags.esp_tracer_col or T.Accent
-		line.BackgroundTransparency = 0.15
-		line.BorderSizePixel = 0
-		line.AnchorPoint = Vector2.new(0, 0.5)
-		line.Position = UDim2.fromOffset(ax, ay)
-		line.Size = UDim2.fromOffset(len, 2)
-		line.Rotation = math.deg(math.atan2(dy, dx))
-		line.ZIndex = 5
-		line.Parent = _tracerGui
-		if Debris then Debris:AddItem(line, 0.25) end
-	end
-
-	-- GunFire Hook (Silent Aim, Always Headshot, Instant Bullet, No Spread, Tracers)
+	-- GunFire Hook (Silent Aim uses unified ab_fov, Always Headshot, Instant Bullet, No Spread)
 	local _saHooked = false
 	trackConnection(RunService.Heartbeat:Connect(function()
 		if _unloaded or _saHooked or not GunFire or type(hookfunction) ~= "function" then return end
@@ -3351,12 +3395,13 @@ do
 			local cam = workspace.CurrentCamera
 			local camOrigin = cam and cam.CFrame.Position or Vector3.zero
 			local origin = (typeof(args[1]) == "Vector3") and args[1] or camOrigin
+			local unifiedFov = Flags.ab_fov or 80
 
 			if Flags.ab_enabled and isBindHeld(Flags.ab_key) and not Flags.sa_enabled then
 				local partName = Flags.ab_part or "Head"
-				local target = getClosestEnemy(partName, Flags.ab_fov or 80, Flags.ab_maxdist or 1000)
+				local target = getClosestEnemy(partName, unifiedFov, Flags.ab_maxdist or 1000)
 				if target then
-					local part = getR6Part(target.char, partName)
+					local part = getAimPart(target.char, partName)
 					if part then
 						local aimPos = Flags.ab_predict
 							and predictPos(part.Position, target.root.AssemblyLinearVelocity, origin, Flags.ab_lag_comp)
@@ -3369,53 +3414,31 @@ do
 			end
 
 			if Flags.sa_enabled then
-				local key = Flags.sa_key
-				local keyHeld = (not key) or isBindHeld(key)
-				if keyHeld then
-					local saPartName = Flags.sa_part or "Head"
-					local target = getClosestEnemy(saPartName, Flags.sa_fov or 999, Flags.ab_maxdist or 1000, Flags.sa_vischeck)
-					if target then
-						local part = getR6Part(target.char, saPartName)
-						if part and typeof(origin) == "Vector3" then
-							local aimPos = Flags.sa_predict
-								and predictPos(part.Position, target.root.AssemblyLinearVelocity, origin, Flags.sa_lag_comp)
-								or part.Position
-							local dist = (part.Position - origin).Magnitude
-							if dist <= 80 then args[1] = aimPos end
-							args[3] = (aimPos - origin).Unit
-							if Flags.bullet_tracers then
-								task.spawn(drawBulletTracer, origin, aimPos)
-							end
-						end
+				local saPartName = Flags.sa_part or "Head"
+				local target = getClosestEnemy(saPartName, unifiedFov, Flags.ab_maxdist or 1000, Flags.sa_vischeck)
+				if target then
+					local part = getAimPart(target.char, saPartName)
+					if part and typeof(origin) == "Vector3" then
+						local aimPos = Flags.sa_predict
+							and predictPos(part.Position, target.root.AssemblyLinearVelocity, origin, Flags.sa_lag_comp)
+							or part.Position
+						local dist = (part.Position - origin).Magnitude
+						if dist <= 80 then args[1] = aimPos end
+						args[3] = (aimPos - origin).Unit
 					end
 				end
 			end
 
 			if (Flags.always_headshot or Flags.instant_bullet) and cam then
-				local bestDist, bestTarget = math.huge, nil
-				for _, e in ipairs(getEnemies()) do
-					local head = e.char:FindFirstChild("Head")
-					if head then
-						local sp, onSc = cam:WorldToViewportPoint(head.Position)
-						if onSc and sp.Z > 0 then
-							local vp = cam.ViewportSize
-							local d = (Vector2.new(sp.X, sp.Y) - Vector2.new(vp.X * 0.5, vp.Y * 0.5)).Magnitude
-							if d < bestDist then
-								bestDist = d
-								bestTarget = { head = head, root = e.root }
-							end
-						end
-					end
-				end
-				if bestTarget then
-					local targetPos = predictPos(bestTarget.head.Position, bestTarget.root.AssemblyLinearVelocity, camOrigin, Flags.sa_lag_comp)
+				local target = getClosestEnemy("Head", unifiedFov, Flags.ab_maxdist or 1000, false)
+				if target and target.head then
+					local targetPos = predictPos(target.head.Position, target.root.AssemblyLinearVelocity, camOrigin, Flags.sa_lag_comp)
 					if Flags.instant_bullet then
 						if #args >= 1 and typeof(args[1]) == "Vector3" then args[1] = targetPos end
 						camOrigin = targetPos
 					end
 					local dir = (targetPos - camOrigin)
 					if dir.Magnitude > 0.01 then args[3] = dir.Unit end
-					if Flags.bullet_tracers then task.spawn(drawBulletTracer, origin, targetPos) end
 					return orig(self, (table.unpack or unpack)(args))
 				end
 			end
@@ -3426,37 +3449,39 @@ do
 				end
 			end
 
-			if Flags.bullet_tracers and typeof(args[3]) == "Vector3" then
-				local params = RaycastParams.new()
-				params.FilterType = Enum.RaycastFilterType.Exclude
-				params.FilterDescendantsInstances = { LocalPlayer.Character }
-				local hit = workspace:Raycast(camOrigin, args[3] * 900, params)
-				local endPos = hit and hit.Position or (camOrigin + args[3] * 900)
-				task.spawn(drawBulletTracer, camOrigin, endPos)
-			end
-
 			return orig(self, (table.unpack or unpack)(args))
 		end))
 	end))
 
-	-- No Recoil
-	local _noRecoilUnbound = {}
-	trackConnection(RunService.Heartbeat:Connect(function()
-		if _unloaded then return end
-		local char = LocalPlayer.Character
-		if not char then table.clear(_noRecoilUnbound); return end
+	-- No Recoil (Only triggers on tool equip / toggle state change, zero per-frame spam)
+	local _prevNoRecoil = false
+	local function applyNoRecoilToChar(char)
+		if not char or not Flags.no_recoil then return end
 		for _, tool in ipairs(char:GetChildren()) do
 			if tool:IsA("Tool") then
-				local bindName = "Recoil_" .. tool.Name
-				if Flags.no_recoil then
-					pcall(function() RunService:UnbindFromRenderStep(bindName) end)
-					_noRecoilUnbound[bindName] = true
-				elseif _noRecoilUnbound[bindName] then
-					_noRecoilUnbound[bindName] = nil
-				end
+				pcall(function() RunService:UnbindFromRenderStep("Recoil_" .. tool.Name) end)
 			end
 		end
+	end
+	trackConnection(RunService.Heartbeat:Connect(function()
+		if _unloaded then return end
+		local cur = (Flags.no_recoil == true)
+		if cur ~= _prevNoRecoil then
+			_prevNoRecoil = cur
+			if cur then applyNoRecoilToChar(LocalPlayer.Character) end
+		end
 	end))
+	local function bindNoRecoilChar(char)
+		char.ChildAdded:Connect(function(child)
+			if child:IsA("Tool") and Flags.no_recoil then
+				task.defer(function()
+					pcall(function() RunService:UnbindFromRenderStep("Recoil_" .. child.Name) end)
+				end)
+			end
+		end)
+	end
+	LocalPlayer.CharacterAdded:Connect(bindNoRecoilChar)
+	if LocalPlayer.Character then bindNoRecoilChar(LocalPlayer.Character) end
 
 	-- Aimbot (PC Hold Key)
 	trackConnection(RunService.RenderStepped:Connect(function()
@@ -3480,37 +3505,7 @@ do
 		cam.CFrame = w:Lerp(CFrame.lookAt(w.Position, targetPos), math.clamp(1 - smooth, 0.01, 0.99))
 	end))
 
-	-- Camlock (PC Hold Key)
-	trackConnection(RunService.RenderStepped:Connect(function()
-		if _unloaded then return end
-		if not Flags.ab_camlock or not isBindHeld(Flags.ab_camlock_key) then return end
-		local cam = workspace.CurrentCamera
-		if not cam then return end
-		local vp = cam.ViewportSize
-		local cx, cy = vp.X * 0.5, vp.Y * 0.5
-		local best, bestDist = nil, math.huge
-		for _, e in ipairs(getEnemies()) do
-			local head = e.char:FindFirstChild("Head")
-			if head then
-				local sp, onSc = cam:WorldToViewportPoint(head.Position)
-				if onSc and sp.Z > 0 then
-					local d = math.sqrt((sp.X - cx) ^ 2 + (sp.Y - cy) ^ 2)
-					if d < bestDist then bestDist = d; best = head end
-				end
-			end
-		end
-		if not best then return end
-		local targetPos = best.Position
-		local hroot = best.Parent and best.Parent:FindFirstChild("HumanoidRootPart")
-		if hroot then
-			targetPos = targetPos + hroot.AssemblyLinearVelocity * ((Flags.ab_camlock_smooth or 10) * 0.012)
-		end
-		local smooth = math.clamp((Flags.ab_camlock_smooth or 10) / 50, 0.01, 1)
-		local w = cam.CFrame
-		cam.CFrame = w:Lerp(CFrame.lookAt(w.Position, targetPos), math.clamp(1 - smooth, 0.01, 0.99))
-	end))
-
-	-- Triggerbot (Supports optional PC Hold Key or Auto when bound key is None)
+	-- Triggerbot
 	local _tbLastFire = 0
 	trackConnection(RunService.Heartbeat:Connect(function()
 		if _unloaded or not Flags.tb_enabled then return end
@@ -3522,8 +3517,8 @@ do
 		if Flags.ab_enabled and isBindHeld(Flags.ab_key) then
 			fov = math.min(fov, 12)
 		end
-		local target = getClosestEnemy(partName, fov, Flags.tb_maxdist or 850)
-		if not target or not isEnemyVisible(target) then return end
+		local target = getClosestEnemy(partName, fov, Flags.tb_maxdist or 850, true)
+		if not target then return end
 		_tbLastFire = os.clock()
 		if type(mouse1press) == "function" and type(mouse1release) == "function" then
 			mouse1press()
@@ -3532,8 +3527,6 @@ do
 	end))
 
 	-- Fire Rate Changer
-	-- Uses mouse1press/mouse1release to go through the game's own fireOnce path
-	-- so ClientShotSequence, sessionId, and ClientPredictedAmmo stay in sync.
 	local _frLastShot = 0
 	trackConnection(RunService.Heartbeat:Connect(function()
 		if _unloaded or not Flags.fr_enabled then return end
@@ -3550,7 +3543,7 @@ do
 	end))
 end
 
--- ── Visual: Player ESP, Tracers, Snapline, Crosshair ──────
+-- ── Visual: Player ESP (Fixed Line Tracers & Fast Bounding Box), Crosshair ──
 do
 	local espGui = New("ScreenGui", {
 		Name = "ProjectApexESP",
@@ -3568,7 +3561,7 @@ do
 
 	local function isVisible(p, char, torso)
 		local now = os.clock()
-		if not _visTick[p] or (now - _visTick[p]) >= 0.02 then
+		if not _visTick[p] or (now - _visTick[p]) >= 0.1 then
 			_visTick[p] = now
 			local cam = workspace.CurrentCamera
 			if not cam then return false end
@@ -3579,43 +3572,24 @@ do
 		return _visCache[p]
 	end
 
-	local function getCharBounds(char)
-		local cam = workspace.CurrentCamera
-		if not cam then return nil end
-		local minX, minY = math.huge, math.huge
-		local maxX, maxY = -math.huge, -math.huge
-		local anyVisible = false
-		local function projectBox(cf, size)
-			local hx, hy, hz = size.X * 0.5, size.Y * 0.5, size.Z * 0.5
-			for sx = -1, 1, 2 do
-				for sy = -1, 1, 2 do
-					for sz = -1, 1, 2 do
-						local worldCorner = cf:PointToWorldSpace(Vector3.new(hx * sx, hy * sy, hz * sz))
-						local sp, on = cam:WorldToViewportPoint(worldCorner)
-						if sp.Z > 0 then
-							if on then anyVisible = true end
-							if sp.X < minX then minX = sp.X end
-							if sp.Y < minY then minY = sp.Y end
-							if sp.X > maxX then maxX = sp.X end
-							if sp.Y > maxY then maxY = sp.Y end
-						end
-					end
-				end
-			end
+	-- Fast 2-point Head/Feet projection (replaces expensive 64-corner per-part loop)
+	local function getFastCharBounds(cam, root, head)
+		local rootPos = root.Position
+		local topWorld = head and (head.Position + Vector3.new(0, 0.75, 0)) or (rootPos + Vector3.new(0, 2.75, 0))
+		local botWorld = rootPos - Vector3.new(0, 3.0, 0)
+
+		local spTop, onTop = cam:WorldToViewportPoint(topWorld)
+		local spBot, onBot = cam:WorldToViewportPoint(botWorld)
+		if (not onTop and not onBot) or spTop.Z <= 0 or spBot.Z <= 0 then
+			return nil
 		end
-		local partCount = 0
-		for _, obj in ipairs(char:GetChildren()) do
-			if obj:IsA("BasePart") and obj.Name ~= "HumanoidRootPart" and obj.Transparency < 1 then
-				projectBox(obj.CFrame, obj.Size)
-				partCount += 1
-			end
-		end
-		if partCount == 0 then
-			local ok, bbCF, bbSize = pcall(function() return char:GetBoundingBox() end)
-			if ok and bbCF and bbSize then projectBox(bbCF, bbSize) end
-		end
-		if not anyVisible or minX >= maxX or minY >= maxY or minX == math.huge then return nil end
-		return minX, minY, maxX, maxY
+
+		local h = math.max(12, math.abs(spBot.Y - spTop.Y))
+		local w = h * 0.58
+		local cx = (spTop.X + spBot.X) * 0.5
+		local y1 = math.min(spTop.Y, spBot.Y)
+		local y2 = y1 + h
+		return cx - w * 0.5, y1, cx + w * 0.5, y2
 	end
 
 	local function makeESP(p)
@@ -3645,9 +3619,10 @@ do
 			BackgroundTransparency = 1, TextStrokeTransparency = 0.5, TextStrokeColor3 = Color3.new(0, 0, 0),
 			Font = Enum.Font.GothamBold, TextSize = 11, Visible = false, Parent = espGui,
 		})
+		-- Centered AnchorPoint (0.5, 0.5) positioned at exact midpoint so rotation pivots accurately to enemy
 		d.tracer = New("Frame", {
 			BackgroundColor3 = Color3.fromRGB(0, 180, 255), BorderSizePixel = 0,
-			AnchorPoint = Vector2.new(0, 0.5), Visible = false, Parent = espGui,
+			AnchorPoint = Vector2.new(0.5, 0.5), Visible = false, Parent = espGui,
 		})
 		d.highlight = New("Highlight", {
 			FillTransparency = 0.5, OutlineTransparency = 0,
@@ -3680,10 +3655,8 @@ do
 		d.boxRight.Position = UDim2.fromOffset(w - 1, 0); d.boxRight.Size = UDim2.fromOffset(1, h); d.boxRight.BackgroundColor3 = col
 	end
 
-	local function drawTracer(d, tx, ty, col, origin)
-		local cam = workspace.CurrentCamera
-		if not cam then return end
-		local vp = cam.ViewportSize
+	-- Fixed Tracer Math: Midpoint Positioning + Atan2 Rotation
+	local function drawTracer(d, vp, tx, ty, col, origin)
 		local ox, oy
 		if origin == "Center" then
 			ox, oy = vp.X * 0.5, vp.Y * 0.5
@@ -3695,9 +3668,12 @@ do
 		end
 		local dx, dy = tx - ox, ty - oy
 		local len = math.sqrt(dx * dx + dy * dy)
-		if len < 2 then d.tracer.Visible = false; return end
-		d.tracer.Position = UDim2.fromOffset(ox, oy)
-		d.tracer.Size = UDim2.fromOffset(len, 1)
+		if len < 2 then
+			d.tracer.Visible = false
+			return
+		end
+		d.tracer.Position = UDim2.fromOffset((ox + tx) * 0.5, (oy + ty) * 0.5)
+		d.tracer.Size = UDim2.fromOffset(len, 1.5)
 		d.tracer.Rotation = math.deg(math.atan2(dy, dx))
 		d.tracer.BackgroundColor3 = col
 		d.tracer.Visible = true
@@ -3706,6 +3682,14 @@ do
 	trackConnection(RunService.RenderStepped:Connect(function()
 		if _unloaded then return end
 		local enabled = (Flags.esp_enabled == true)
+		if not enabled then
+			for _, d in pairs(_espData) do hideESP(d) end
+			return
+		end
+
+		local cam = workspace.CurrentCamera
+		if not cam then return end
+		local vp = cam.ViewportSize
 		local myChar = LocalPlayer.Character
 		local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
 		local maxDist = Flags.esp_maxdist or 1500
@@ -3726,20 +3710,20 @@ do
 			local char = p.Character
 			local hum = char and char:FindFirstChildOfClass("Humanoid")
 			local root = char and char:FindFirstChild("HumanoidRootPart")
-			if not enabled or not char or not hum or hum.Health <= 0 or not root then
+			if not char or not hum or hum.Health <= 0 or not root then
 				hideESP(d); continue
 			end
 
 			local dist = myRoot and (root.Position - myRoot.Position).Magnitude or 0
 			if dist > maxDist then hideESP(d); continue end
 
-			local x1, y1, x2, y2 = getCharBounds(char)
+			local head = char:FindFirstChild("Head")
+			local x1, y1, x2, y2 = getFastCharBounds(cam, root, head)
 			if not x1 then hideESP(d); continue end
 
-			x1 -= 2; y1 -= 2; x2 += 2; y2 += 2
 			local bw, bh = x2 - x1, y2 - y1
 			local labelW = math.max(bw + 40, 120)
-			local torso = char:FindFirstChild("Torso") or root
+			local torso = char:FindFirstChild("Torso") or char:FindFirstChild("UpperTorso") or root
 			local visible = isVisible(p, char, torso)
 
 			if Flags.esp_box then
@@ -3799,7 +3783,7 @@ do
 			end
 
 			if Flags.esp_tracer then
-				drawTracer(d, (x1 + x2) * 0.5, y2, Flags.esp_tracer_col or Color3.fromRGB(0, 180, 255), Flags.esp_tracer_origin or "Bottom")
+				drawTracer(d, vp, (x1 + x2) * 0.5, y2, Flags.esp_tracer_col or Color3.fromRGB(0, 180, 255), Flags.esp_tracer_origin or "Bottom")
 			else
 				d.tracer.Visible = false
 			end
@@ -3826,7 +3810,7 @@ do
 	trackConnection(Players.PlayerRemoving:Connect(removeESP))
 end
 
--- Crosshair & Snapline
+-- Crosshair (Snapline removed)
 do
 	local chGui = New("ScreenGui", {
 		Name = "ProjectApexCH",
@@ -3836,75 +3820,34 @@ do
 		Parent = GetParentGui(),
 	})
 	local function makeLine()
-		return New("Frame", { BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0.5), Parent = chGui })
+		return New("Frame", { BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0.5), Visible = false, Parent = chGui })
 	end
 	local chTop = makeLine(); local chBtm = makeLine(); local chLft = makeLine(); local chRgt = makeLine()
 
-	local snapLine = New("Frame", {
-		BorderSizePixel = 0,
-		AnchorPoint = Vector2.new(0, 0.5),
-		Visible = false,
-		Parent = chGui,
-	})
-
 	trackConnection(RunService.RenderStepped:Connect(function()
 		if _unloaded then return end
+		if not Flags.crosshair_enabled then
+			if chTop.Visible then
+				chTop.Visible = false; chBtm.Visible = false; chLft.Visible = false; chRgt.Visible = false
+			end
+			return
+		end
 		local cam = workspace.CurrentCamera
 		if not cam then return end
 		local vp = cam.ViewportSize
 		local cx, cy = vp.X * 0.5, vp.Y * 0.5
-
-		if Flags.crosshair_enabled then
-			local gap = Flags.crosshair_gap or 4
-			local size = Flags.crosshair_size or 8
-			local thick = Flags.crosshair_thick or 1
-			local col = Flags.crosshair_col or Color3.new(1, 1, 1)
-			chTop.BackgroundColor3 = col; chTop.Size = UDim2.fromOffset(thick, size); chTop.Position = UDim2.fromOffset(cx, cy - gap - size * 0.5); chTop.Visible = true
-			chBtm.BackgroundColor3 = col; chBtm.Size = UDim2.fromOffset(thick, size); chBtm.Position = UDim2.fromOffset(cx, cy + gap + size * 0.5); chBtm.Visible = true
-			chLft.BackgroundColor3 = col; chLft.Size = UDim2.fromOffset(size, thick); chLft.Position = UDim2.fromOffset(cx - gap - size * 0.5, cy); chLft.Visible = true
-			chRgt.BackgroundColor3 = col; chRgt.Size = UDim2.fromOffset(size, thick); chRgt.Position = UDim2.fromOffset(cx + gap + size * 0.5, cy); chRgt.Visible = true
-		else
-			chTop.Visible = false; chBtm.Visible = false; chLft.Visible = false; chRgt.Visible = false
-		end
-
-		if Flags.snap_enabled then
-			local best, bestDist = nil, math.huge
-			for _, p in ipairs(Players:GetPlayers()) do
-				if p == LocalPlayer then continue end
-				local char = p.Character
-				local hum = char and char:FindFirstChildOfClass("Humanoid")
-				local head = char and char:FindFirstChild("Head")
-				if hum and hum.Health > 0 and head then
-					local sp, onSc = cam:WorldToViewportPoint(head.Position)
-					if onSc and sp.Z > 0 then
-						local d = math.sqrt((sp.X - cx) ^ 2 + (sp.Y - cy) ^ 2)
-						if d < bestDist then bestDist = d; best = sp end
-					end
-				end
-			end
-			if best then
-				local oy = (Flags.snap_origin == "Center") and cy or vp.Y
-				local dx, dy = best.X - cx, best.Y - oy
-				local len = math.sqrt(dx * dx + dy * dy)
-				if len >= 1 then
-					snapLine.BackgroundColor3 = Flags.snap_col or Color3.fromRGB(255, 200, 0)
-					snapLine.Position = UDim2.fromOffset(cx, oy)
-					snapLine.Size = UDim2.fromOffset(len, Flags.snap_thick or 1)
-					snapLine.Rotation = math.deg(math.atan2(dy, dx))
-					snapLine.Visible = true
-				else
-					snapLine.Visible = false
-				end
-			else
-				snapLine.Visible = false
-			end
-		else
-			snapLine.Visible = false
-		end
+		local gap = Flags.crosshair_gap or 4
+		local size = Flags.crosshair_size or 8
+		local thick = Flags.crosshair_thick or 1
+		local col = Flags.crosshair_col or Color3.new(1, 1, 1)
+		chTop.BackgroundColor3 = col; chTop.Size = UDim2.fromOffset(thick, size); chTop.Position = UDim2.fromOffset(cx, cy - gap - size * 0.5); chTop.Visible = true
+		chBtm.BackgroundColor3 = col; chBtm.Size = UDim2.fromOffset(thick, size); chBtm.Position = UDim2.fromOffset(cx, cy + gap + size * 0.5); chBtm.Visible = true
+		chLft.BackgroundColor3 = col; chLft.Size = UDim2.fromOffset(size, thick); chLft.Position = UDim2.fromOffset(cx - gap - size * 0.5, cy); chLft.Visible = true
+		chRgt.BackgroundColor3 = col; chRgt.Size = UDim2.fromOffset(size, thick); chRgt.Position = UDim2.fromOffset(cx + gap + size * 0.5, cy); chRgt.Visible = true
 	end))
 end
 
--- ── World ESP (Resources, Sleepers, Deployables, C4, Rockets) ──
+-- ── World ESP (Cached Object Discovery at 0.25s + Fast 2D Projection) ──
 do
 	local wGui = New("ScreenGui", {
 		Name = "ProjectApexWorldESP",
@@ -3918,6 +3861,7 @@ do
 	local _c4Cache = {}
 	local _rocketData = {}
 	local _rocketFolders = { "FiredRockets", "SpawnedRockets", "Rockets" }
+	local _cachedWorldItems = {}
 
 	local function playAlertSound(dist)
 		local vol = math.clamp(1 - dist / 500, 0.1, 1)
@@ -3954,7 +3898,7 @@ do
 
 	local function hideL(id)
 		local e = _wl[id]
-		if e then e.bg.Visible = false end
+		if e and e.bg.Visible then e.bg.Visible = false end
 	end
 
 	local function placeL(id, pos, text, col)
@@ -3969,40 +3913,54 @@ do
 		e.bg.Visible = true
 	end
 
-	local function resolvePos(obj)
-		if obj:IsA("BasePart") then return obj.Position end
-		if obj.PrimaryPart then return obj.PrimaryPart.Position end
-		local p = obj:FindFirstChildWhichIsA("BasePart", true)
-		return p and p.Position or nil
+	local function resolvePart(obj)
+		if obj:IsA("BasePart") then return obj end
+		if obj.PrimaryPart then return obj.PrimaryPart end
+		return obj:FindFirstChildWhichIsA("BasePart", true)
 	end
 
-	trackConnection(RunService.RenderStepped:Connect(function()
-		if _unloaded then return end
-		local cam = workspace.CurrentCamera
-		if not cam then return end
-		local camPos = cam.CFrame.Position
+	local oreNames = { ironore = true, ["iron ore"] = true, nitrateore = true, ["nitrate ore"] = true, stone = true }
+	local harvNames = { cactus1 = true, cactus2 = true, cactus3 = true, pine1 = true, pine2 = true, tree1 = true, tree2 = true }
+
+	local function anyWorldEspActive()
+		return Flags.wesp_harv or Flags.wesp_ore or Flags.wesp_sleepers
+			or Flags.wesp_c4 or Flags.wesp_c4_alert or Flags.wesp_rockets
+			or Flags.wesp_turrets or Flags.wesp_storage or Flags.wesp_beds
+			or Flags.wesp_barricades or Flags.wesp_flags or Flags.wesp_other
+	end
+
+	-- Scan workspace folders every 0.25s instead of every frame
+	local function scanWorldItems()
+		table.clear(_cachedWorldItems)
+		if not anyWorldEspActive() then return end
+
 		local myRoot = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+		local myPos = myRoot and myRoot.Position
 		local maxDist = Flags.wesp_maxdist or 1000
+		local cam = workspace.CurrentCamera
+		local camPos = cam and cam.CFrame.Position or Vector3.zero
 		local t = os.clock()
-		local drawn = {}
 
 		if Flags.wesp_harv or Flags.wesp_ore then
-			local oreNames = { ironore = true, ["iron ore"] = true, nitrateore = true, ["nitrate ore"] = true, stone = true }
-			local harvNames = { cactus1 = true, cactus2 = true, cactus3 = true, pine1 = true, pine2 = true, tree1 = true, tree2 = true }
 			local folder = workspace:FindFirstChild("SpawnedHarvestables")
 			if folder then
 				for _, obj in ipairs(folder:GetChildren()) do
-					local pos = resolvePos(obj)
-					if pos and myRoot and (pos - myRoot.Position).Magnitude <= maxDist then
-						local rawLower = obj.Name:lower()
-						local compactLower = rawLower:gsub("%s+", "")
-						local isOre = oreNames[rawLower] or oreNames[compactLower] or rawLower:find("ironore") or rawLower:find("nitrateore") or rawLower == "stone"
-						local isHarv = harvNames[rawLower] or harvNames[compactLower] or rawLower:find("cactus") or rawLower:find("tree") or rawLower:find("pine")
-						if (isOre and Flags.wesp_ore) or (isHarv and Flags.wesp_harv) then
-							local id = "harv_" .. obj:GetDebugId()
-							drawn[id] = true
-							local dist = math.floor((pos - myRoot.Position).Magnitude)
-							placeL(id, pos, obj.Name .. " [" .. dist .. "m]", isOre and Color3.fromRGB(250, 204, 21) or Color3.fromRGB(100, 220, 100))
+					local part = resolvePart(obj)
+					if part and myPos then
+						local dist = (part.Position - myPos).Magnitude
+						if dist <= maxDist then
+							local rawLower = obj.Name:lower()
+							local compactLower = rawLower:gsub("%s+", "")
+							local isOre = oreNames[rawLower] or oreNames[compactLower] or rawLower:find("ironore", 1, true) or rawLower:find("nitrateore", 1, true) or rawLower == "stone"
+							local isHarv = harvNames[rawLower] or harvNames[compactLower] or rawLower:find("cactus", 1, true) or rawLower:find("tree", 1, true) or rawLower:find("pine", 1, true)
+							if (isOre and Flags.wesp_ore) or (isHarv and Flags.wesp_harv) then
+								_cachedWorldItems[#_cachedWorldItems + 1] = {
+									id = "harv_" .. obj:GetDebugId(),
+									part = part,
+									text = obj.Name .. " [" .. math.floor(dist) .. "m]",
+									col = isOre and Color3.fromRGB(250, 204, 21) or Color3.fromRGB(100, 220, 100),
+								}
+							end
 						end
 					end
 				end
@@ -4013,12 +3971,17 @@ do
 			local folder = workspace:FindFirstChild("OfflineSleepers")
 			if folder then
 				for _, obj in ipairs(folder:GetChildren()) do
-					local pos = resolvePos(obj)
-					if pos and myRoot and (pos - myRoot.Position).Magnitude <= maxDist then
-						local id = "slp_" .. obj:GetDebugId()
-						drawn[id] = true
-						local dist = math.floor((pos - myRoot.Position).Magnitude)
-						placeL(id, pos, "SLEEPER: " .. obj.Name .. " [" .. dist .. "m]", Color3.fromRGB(170, 170, 220))
+					local part = resolvePart(obj)
+					if part and myPos then
+						local dist = (part.Position - myPos).Magnitude
+						if dist <= maxDist then
+							_cachedWorldItems[#_cachedWorldItems + 1] = {
+								id = "slp_" .. obj:GetDebugId(),
+								part = part,
+								text = "SLEEPER: " .. obj.Name .. " [" .. math.floor(dist) .. "m]",
+								col = Color3.fromRGB(170, 170, 220),
+							}
+						end
 					end
 				end
 			end
@@ -4028,26 +3991,31 @@ do
 			local folder = workspace:FindFirstChild("PlacedDeployables")
 			if folder then
 				for _, obj in ipairs(folder:GetChildren()) do
-					local pos = resolvePos(obj)
-					if pos and myRoot and (pos - myRoot.Position).Magnitude <= maxDist then
-						local kind = obj.Name
-						local isStorage = (kind == "LargeBox" or kind == "SmallBox" or kind == "ModularContainer")
-						local isBed = (kind == "RespawnPad")
-						local isFlag = (kind == "Flag" or kind:find("Flag") ~= nil)
-						local col, show
-						if kind == "Turret" and Flags.wesp_turrets then col = Color3.fromRGB(244, 63, 94); show = true
-						elseif isStorage and Flags.wesp_storage then col = Color3.fromRGB(245, 158, 11); show = true
-						elseif isBed and Flags.wesp_beds then col = Color3.fromRGB(99, 102, 241); show = true
-						elseif kind == "Barricade" and Flags.wesp_barricades then col = Color3.fromRGB(168, 85, 247); show = true
-						elseif isFlag and Flags.wesp_flags then col = Color3.fromRGB(56, 189, 248); show = true
-						elseif Flags.wesp_other and not (kind == "Turret" or isStorage or isBed or kind == "Barricade" or isFlag) then
-							col = Color3.fromRGB(180, 180, 180); show = true
-						end
-						if show then
-							local id = "dep_" .. obj:GetDebugId()
-							drawn[id] = true
-							local dist = math.floor((pos - myRoot.Position).Magnitude)
-							placeL(id, pos, kind .. " [" .. dist .. "m]", col)
+					local part = resolvePart(obj)
+					if part and myPos then
+						local dist = (part.Position - myPos).Magnitude
+						if dist <= maxDist then
+							local kind = obj.Name
+							local isStorage = (kind == "LargeBox" or kind == "SmallBox" or kind == "ModularContainer")
+							local isBed = (kind == "RespawnPad")
+							local isFlag = (kind == "Flag" or kind:find("Flag", 1, true) ~= nil)
+							local col, show
+							if kind == "Turret" and Flags.wesp_turrets then col = Color3.fromRGB(244, 63, 94); show = true
+							elseif isStorage and Flags.wesp_storage then col = Color3.fromRGB(245, 158, 11); show = true
+							elseif isBed and Flags.wesp_beds then col = Color3.fromRGB(99, 102, 241); show = true
+							elseif kind == "Barricade" and Flags.wesp_barricades then col = Color3.fromRGB(168, 85, 247); show = true
+							elseif isFlag and Flags.wesp_flags then col = Color3.fromRGB(56, 189, 248); show = true
+							elseif Flags.wesp_other and not (kind == "Turret" or isStorage or isBed or kind == "Barricade" or isFlag) then
+								col = Color3.fromRGB(180, 180, 180); show = true
+							end
+							if show then
+								_cachedWorldItems[#_cachedWorldItems + 1] = {
+									id = "dep_" .. obj:GetDebugId(),
+									part = part,
+									text = kind .. " [" .. math.floor(dist) .. "m]",
+									col = col,
+								}
+							end
 						end
 					end
 				end
@@ -4058,14 +4026,15 @@ do
 			local c4folder = workspace:FindFirstChild("PlacedC4")
 			if c4folder then
 				for _, obj in ipairs(c4folder:GetChildren()) do
-					local pos = resolvePos(obj)
-					if pos then
+					local part = resolvePart(obj)
+					if part then
 						local id = "c4_" .. obj:GetDebugId()
 						if not _c4Cache[id] then
-							_c4Cache[id] = { pos = pos, expireAt = t + 30 }
-							if Flags.wesp_c4_alert then task.spawn(playAlertSound, (pos - camPos).Magnitude) end
+							_c4Cache[id] = { part = part, pos = part.Position, expireAt = t + 30 }
+							if Flags.wesp_c4_alert then task.spawn(playAlertSound, (part.Position - camPos).Magnitude) end
 						else
-							_c4Cache[id].pos = pos
+							_c4Cache[id].part = part
+							_c4Cache[id].pos = part.Position
 						end
 					end
 				end
@@ -4073,9 +4042,15 @@ do
 			for id, data in pairs(_c4Cache) do
 				local remaining = data.expireAt - t
 				if remaining > 0 then
-					drawn[id] = true
-					local dist = math.floor((data.pos - camPos).Magnitude)
-					placeL(id, data.pos, string.format("C4 [%dm | %.1fs]", dist, remaining), Color3.fromRGB(255, 60, 60))
+					local pos = (data.part and data.part.Parent) and data.part.Position or data.pos
+					local dist = math.floor((pos - camPos).Magnitude)
+					_cachedWorldItems[#_cachedWorldItems + 1] = {
+						id = id,
+						part = data.part,
+						fallbackPos = pos,
+						text = string.format("C4 [%dm | %.1fs]", dist, remaining),
+						col = Color3.fromRGB(255, 60, 60),
+					}
 				else
 					_c4Cache[id] = nil
 				end
@@ -4087,13 +4062,14 @@ do
 				local folder = workspace:FindFirstChild(fname)
 				if folder then
 					for _, obj in ipairs(folder:GetChildren()) do
-						local pos = resolvePos(obj)
-						if pos then
+						local part = resolvePart(obj)
+						if part then
 							local id = "rkt_" .. obj:GetDebugId()
 							if not _rocketData[id] then
-								_rocketData[id] = { pos = pos, expireAt = t + 15 }
+								_rocketData[id] = { part = part, pos = part.Position, expireAt = t + 15 }
 							else
-								_rocketData[id].pos = pos
+								_rocketData[id].part = part
+								_rocketData[id].pos = part.Position
 							end
 						end
 					end
@@ -4102,18 +4078,51 @@ do
 			for id, data in pairs(_rocketData) do
 				local remaining = data.expireAt - t
 				if remaining > 0 then
-					drawn[id] = true
-					local dist = math.floor((data.pos - camPos).Magnitude)
+					local pos = (data.part and data.part.Parent) and data.part.Position or data.pos
+					local dist = math.floor((pos - camPos).Magnitude)
 					local lbl = Flags.wesp_rocket_timer and string.format("ROCKET [%dm | %.1fs]", dist, remaining) or string.format("ROCKET [%dm]", dist)
-					placeL(id, data.pos, lbl, Color3.fromRGB(255, 150, 40))
+					_cachedWorldItems[#_cachedWorldItems + 1] = {
+						id = id,
+						part = data.part,
+						fallbackPos = pos,
+						text = lbl,
+						col = Color3.fromRGB(255, 150, 40),
+					}
 				else
 					_rocketData[id] = nil
 				end
 			end
 		end
+	end
 
+	local _wScanTick = 0
+	trackConnection(RunService.Heartbeat:Connect(function(dt)
+		if _unloaded then return end
+		_wScanTick += dt
+		if _wScanTick >= 0.25 then
+			_wScanTick = 0
+			scanWorldItems()
+		end
+	end))
+
+	local _drawnWorld = {}
+	trackConnection(RunService.RenderStepped:Connect(function()
+		if _unloaded then return end
+		if #_cachedWorldItems == 0 then
+			for id in pairs(_wl) do hideL(id) end
+			return
+		end
+		table.clear(_drawnWorld)
+		for i = 1, #_cachedWorldItems do
+			local item = _cachedWorldItems[i]
+			local pos = (item.part and item.part.Parent) and item.part.Position or item.fallbackPos
+			if pos then
+				_drawnWorld[item.id] = true
+				placeL(item.id, pos, item.text, item.col)
+			end
+		end
 		for id in pairs(_wl) do
-			if not drawn[id] then hideL(id) end
+			if not _drawnWorld[id] then hideL(id) end
 		end
 	end))
 end
@@ -4187,8 +4196,13 @@ do
 		end))
 	end
 
-	trackConnection(RunService.Heartbeat:Connect(function()
+	local _envTick = 0
+	trackConnection(RunService.Heartbeat:Connect(function(dt)
 		if _unloaded then return end
+		_envTick += dt
+		if _envTick < 0.2 then return end
+		_envTick = 0
+
 		if Flags.w_fullbright then
 			Lighting.Brightness = 10
 			Lighting.Ambient = Color3.new(1, 1, 1)
@@ -4269,7 +4283,7 @@ do
 	end))
 end
 
--- ── Player: Omni Sprint, NoClip, Fly, FreeCam, X-Ray, Spectate, ViewModel ──
+-- ── Player: Omni Sprint, NoClip, Fly, FreeCam, Incremental X-Ray, Spectate, ViewModel ──
 do
 	-- Omni Sprint
 	trackConnection(RunService.Heartbeat:Connect(function()
@@ -4295,7 +4309,7 @@ do
 				local char = LocalPlayer.Character
 				if not char then return end
 				for _, p in ipairs(char:GetDescendants()) do
-					if p:IsA("BasePart") then p.CanCollide = false end
+					if p:IsA("BasePart") and p.CanCollide then p.CanCollide = false end
 				end
 			end)
 		else
@@ -4487,44 +4501,84 @@ do
 		if _flyActive then disableFly(); setFlag("m_fly", false) end
 	end)
 
-	-- X-Ray
+	-- Incremental X-Ray (Zero full-workspace scans every 0.5s; uses DescendantAdded)
 	local _xrayParts = {}
+	local _xrayConn = nil
 	local _prevXray = false
+	local _prevXrayTrans = -1
+
+	local function isPlayerPart(part)
+		for _, p in ipairs(Players:GetPlayers()) do
+			if p.Character and part:IsDescendantOf(p.Character) then
+				return true
+			end
+		end
+		return false
+	end
+
 	local function removeXray()
+		if _xrayConn then _xrayConn:Disconnect(); _xrayConn = nil end
 		for part, orig in pairs(_xrayParts) do
-			pcall(function() part.LocalTransparencyModifier = orig end)
+			if part and part.Parent then
+				part.LocalTransparencyModifier = orig
+			end
 		end
 		table.clear(_xrayParts)
 	end
-	local function applyXray()
-		local charParts = {}
-		for _, p in ipairs(Players:GetPlayers()) do
-			if p.Character then
-				for _, v in ipairs(p.Character:GetDescendants()) do
-					if v:IsA("BasePart") then charParts[v] = true end
+
+	local function applyXrayInitial()
+		local trans = (Flags.m_xray_trans or 85) / 100
+		_prevXrayTrans = trans
+		local desc = workspace:GetDescendants()
+		for i = 1, #desc do
+			local v = desc[i]
+			if v:IsA("BasePart") and not isPlayerPart(v) then
+				if _xrayParts[v] == nil then
+					_xrayParts[v] = v.LocalTransparencyModifier
 				end
+				v.LocalTransparencyModifier = trans
 			end
+			if i % 2500 == 0 then task.wait() end
 		end
-		for _, v in ipairs(workspace:GetDescendants()) do
-			if v:IsA("BasePart") and not charParts[v] then
-				if _xrayParts[v] == nil then _xrayParts[v] = v.LocalTransparencyModifier end
-				v.LocalTransparencyModifier = (Flags.m_xray_trans or 85) / 100
+		if not _xrayConn then
+			_xrayConn = workspace.DescendantAdded:Connect(function(v)
+				if not Flags.m_xray or _unloaded then return end
+				if v:IsA("BasePart") and not isPlayerPart(v) then
+					if _xrayParts[v] == nil then
+						_xrayParts[v] = v.LocalTransparencyModifier
+					end
+					v.LocalTransparencyModifier = (Flags.m_xray_trans or 85) / 100
+				end
+			end)
+		end
+	end
+
+	local function updateXrayTrans()
+		local trans = (Flags.m_xray_trans or 85) / 100
+		if trans == _prevXrayTrans then return end
+		_prevXrayTrans = trans
+		for part in pairs(_xrayParts) do
+			if part and part.Parent then
+				part.LocalTransparencyModifier = trans
+			else
+				_xrayParts[part] = nil
 			end
 		end
 	end
-	local _xrayTick = 0
-	trackConnection(RunService.Heartbeat:Connect(function(dt)
+
+	trackConnection(RunService.Heartbeat:Connect(function()
 		if _unloaded then return end
 		local enabled = (Flags.m_xray == true)
 		if enabled ~= _prevXray then
 			_prevXray = enabled
-			if not enabled then removeXray() else applyXray() end
+			if not enabled then
+				removeXray()
+			else
+				task.spawn(applyXrayInitial)
+			end
+		elseif enabled then
+			updateXrayTrans()
 		end
-		if not enabled then return end
-		_xrayTick += dt
-		if _xrayTick < 0.5 then return end
-		_xrayTick = 0
-		applyXray()
 	end))
 
 	-- Spectate
@@ -4729,8 +4783,6 @@ print("[Project Apex] Full Build Loaded (" .. CurrentMaterialTheme .. " Theme)."
 -- ANTI-CHEAT BYPASS
 -- ══════════════════════════════════════════════════════════
 do
-	-- Swallow known AC report remotes (FireServer / InvokeServer)
-	-- No hookmetamethod - only hookfunction on specific remotes
 	local AC_PATTERNS = {
 		"report", "anticheat", "anti_cheat", "cheatdetect",
 		"flagplayer", "detectcheat", "banrequest",
