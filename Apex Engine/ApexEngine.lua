@@ -2198,7 +2198,7 @@ local function makeColorPicker(label, flagKey, onChanged)
 	end)
 
 	local api = {
-		Set = function(_, c)
+		Set = function(c)
 			if typeof(c) == "Color3" then
 				h, s, v = c:ToHSV()
 				updateColor()
@@ -3129,7 +3129,6 @@ do
 
 	-- Single lightweight 0.5s telemetry & HUD updater (eliminates redundant RenderStepped counters)
 	local _start = os.clock()
-	local _lastFrameTime = _start
 	local _smoothFps = 60
 	trackConnection(RunService.RenderStepped:Connect(function(dt)
 		if _unloaded then return end
@@ -3144,7 +3143,7 @@ do
 		_hudTick += dt
 		if _hudTick < 0.25 then return end
 		local runFullStats = (_hudTick >= 0.5)
-		if runFullStats then _hudTick = 0 end
+		_hudTick = _hudTick - (runFullStats and 0.5 or 0.25)
 
 		-- Notices
 		for _, entry in ipairs(NOTICE_FLAGS) do
@@ -4346,6 +4345,8 @@ do
 	local _flyActive = false
 	local _flyYaw, _flyPitch = 0, 0
 
+	local _flyOrigCamType, _flyOrigCamSubj = nil, nil
+
 	local function disableFly()
 		if not _flyActive then return end
 		_flyActive = false
@@ -4353,6 +4354,11 @@ do
 		if _flyInput then _flyInput:Disconnect(); _flyInput = nil end
 		if _flyBV then _flyBV:Destroy(); _flyBV = nil end
 		if _flyBG then _flyBG:Destroy(); _flyBG = nil end
+		local cam = workspace.CurrentCamera
+		if cam then
+			cam.CameraType = _flyOrigCamType or Enum.CameraType.Custom
+			cam.CameraSubject = _flyOrigCamSubj
+		end
 		local char = LocalPlayer.Character
 		if char then
 			local hum = char:FindFirstChildOfClass("Humanoid")
@@ -4369,12 +4375,15 @@ do
 		_flyActive = true
 		hum.PlatformStand = true
 
-		-- Sync yaw/pitch to current camera so W always goes forward
+		-- Take over camera so Roblox's default script stops writing cam.CFrame
 		local cam = workspace.CurrentCamera
 		if cam then
+			_flyOrigCamType = cam.CameraType
+			_flyOrigCamSubj = cam.CameraSubject
 			local rx, ry = cam.CFrame:ToEulerAnglesYXZ()
 			_flyYaw = ry
 			_flyPitch = math.clamp(rx, -math.pi / 2 + 0.01, math.pi / 2 - 0.01)
+			cam.CameraType = Enum.CameraType.Scriptable
 		end
 
 		_flyBV = Instance.new("BodyVelocity")
@@ -4409,9 +4418,11 @@ do
 			if UserInputService:IsKeyDown(Enum.KeyCode.Q) then move -= Vector3.new(0, 1, 0) end
 			if _flyBV then _flyBV.Velocity = move.Magnitude > 0.001 and move.Unit * speed or Vector3.zero end
 			if _flyBG and _flyBG.Parent and root then _flyBG.CFrame = CFrame.new(root.Position) * CFrame.Angles(0, _flyYaw, 0) end
-			-- Keep camera in sync with fly direction
-			local c = workspace.CurrentCamera
-			if c then c.CFrame = CFrame.new(c.CFrame.Position) * CFrame.Angles(0, _flyYaw, 0) * CFrame.Angles(_flyPitch, 0, 0) end
+			-- Drive camera (we own it via Scriptable; skip only when aimbot is actively steering)
+			if not (Flags.ab_enabled and isBindHeld(Flags.ab_key)) then
+				local c = workspace.CurrentCamera
+				if c then c.CFrame = CFrame.new(c.CFrame.Position) * CFrame.Angles(0, _flyYaw, 0) * CFrame.Angles(_flyPitch, 0, 0) end
+			end
 		end)
 	end
 
