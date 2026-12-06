@@ -305,12 +305,12 @@ local ProjectApex = {
 		sa_lag_comp = 50,
 		sa_lead_accel = true,
 		-- Combat: Weapon & Triggerbot
+		fr_enabled = false,
+		fr_rpm = 600,
 		no_recoil = false,
 		no_spread = false,
 		always_headshot = false,
 		instant_bullet = false,
-		fr_enabled = false,
-		fr_rpm = 600,
 		tb_enabled = false,
 		tb_key = Enum.KeyCode.CapsLock,
 		tb_fov = 15,
@@ -411,7 +411,7 @@ local function setFlag(flagKey, val)
 	if not flagKey then return end
 	local w = _widgetRegistry[flagKey]
 	if w and w.Set then
-		w:Set(val)
+		w.Set(val)
 	else
 		Flags[flagKey] = val
 	end
@@ -2035,7 +2035,7 @@ local function makeKeybind(label, flagKey, onPressed)
 	}
 
 	local api = {
-		Set = function(_, newKey)
+		Set = function(newKey)
 			applyNewKey(newKey)
 			if flagKey == "hide_key" and newKey then
 				ProjectApex.ToggleKey = newKey
@@ -2325,14 +2325,15 @@ makeToggle("No Spread", "no_spread")
 makeToggle("Always Headshot", "always_headshot")
 makeToggle("Instant Bullet", "instant_bullet")
 makeSep()
-makeToggle("Fire Rate Changer", "fr_enabled")
-makeSlider("Fire Rate", "fr_rpm", 250, 1500, 0, " RPM")
-makeSep()
 makeToggle("Triggerbot", "tb_enabled")
 makeKeybind("Triggerbot Hold Key", "tb_key")
 makeSlider("Trigger FOV", "tb_fov", 1, 60, 0, "px")
 makeSlider("Reaction Delay", "tb_delay", 0, 500, 0, "ms")
 makeSlider("TB Max Distance", "tb_maxdist", 50, 2000, 0, "m")
+
+makeSection("Fire Rate Changer")
+makeToggle("Fire Rate Changer", "fr_enabled")
+makeSlider("Fire Rate (RPM)", "fr_rpm", 60, 1200, 0, " rpm")
 
 -- 3. VISUAL TAB
 recTab = "Visual"
@@ -2658,7 +2659,7 @@ do
 			if k ~= "cfg_sel" then
 				local v = Flags[k]
 				if v ~= nil and type(v) ~= "table" and obj.Set then
-					pcall(function() obj:Set(v) end)
+					pcall(function() obj.Set(v) end)
 				end
 			end
 		end
@@ -2883,12 +2884,12 @@ do
 		{ flag = "ab_enabled",        label = "Aimbot",        keyFlag = "ab_key" },
 		{ flag = "sa_enabled",        label = "Silent Aim",    keyFlag = "sa_key" },
 		{ flag = "tb_enabled",        label = "Triggerbot",    keyFlag = "tb_key" },
+		{ flag = "fr_enabled",        label = "Fire Rate",     keyFlag = nil },
 		{ flag = "esp_enabled",       label = "ESP",           keyFlag = nil },
 		{ flag = "no_recoil",         label = "No Recoil",     keyFlag = nil },
 		{ flag = "no_spread",         label = "No Spread",     keyFlag = nil },
 		{ flag = "always_headshot",   label = "Always HS",     keyFlag = nil },
 		{ flag = "instant_bullet",    label = "Instant Bullet",keyFlag = nil },
-		{ flag = "fr_enabled",        label = "Fire Rate",     keyFlag = nil },
 		{ flag = "m_fly",             label = "Fly",           keyFlag = nil },
 		{ flag = "m_noclip",          label = "No Clip",       keyFlag = nil },
 		{ flag = "m_freecam",         label = "Free Cam",      keyFlag = "m_freecam_key" },
@@ -3040,12 +3041,12 @@ do
 		{ flag = "ab_enabled",        label = "Aimbot" },
 		{ flag = "sa_enabled",        label = "Silent Aim" },
 		{ flag = "tb_enabled",        label = "Triggerbot" },
+		{ flag = "fr_enabled",        label = "Fire Rate" },
 		{ flag = "esp_enabled",       label = "ESP" },
 		{ flag = "no_recoil",         label = "No Recoil" },
 		{ flag = "no_spread",         label = "No Spread" },
 		{ flag = "always_headshot",   label = "Always Headshot" },
 		{ flag = "instant_bullet",    label = "Instant Bullet" },
-		{ flag = "fr_enabled",        label = "Fire Rate" },
 		{ flag = "m_fly",             label = "Fly" },
 		{ flag = "m_noclip",          label = "No Clip" },
 		{ flag = "m_xray",            label = "X-Ray" },
@@ -3453,10 +3454,9 @@ do
 		end))
 	end))
 
-	-- No Recoil (Only triggers on tool equip / toggle state change, zero per-frame spam)
-	local _prevNoRecoil = false
+	-- No Recoil
 	local function applyNoRecoilToChar(char)
-		if not char or not Flags.no_recoil then return end
+		if not char then return end
 		for _, tool in ipairs(char:GetChildren()) do
 			if tool:IsA("Tool") then
 				pcall(function() RunService:UnbindFromRenderStep("Recoil_" .. tool.Name) end)
@@ -3465,10 +3465,8 @@ do
 	end
 	trackConnection(RunService.Heartbeat:Connect(function()
 		if _unloaded then return end
-		local cur = (Flags.no_recoil == true)
-		if cur ~= _prevNoRecoil then
-			_prevNoRecoil = cur
-			if cur then applyNoRecoilToChar(LocalPlayer.Character) end
+		if Flags.no_recoil then
+			applyNoRecoilToChar(LocalPlayer.Character)
 		end
 	end))
 	local function bindNoRecoilChar(char)
@@ -3505,6 +3503,35 @@ do
 		cam.CFrame = w:Lerp(CFrame.lookAt(w.Position, targetPos), math.clamp(1 - smooth, 0.01, 0.99))
 	end))
 
+	-- Fire Rate Changer (weapon-only: only fires when a gun tool is equipped)
+	local _frLastFire = 0
+	local WEAPON_KEYWORDS = { "gun", "rifle", "pistol", "smg", "shotgun", "sniper", "ak", "m4", "ar", "mp", "sr", "r80", "viper", "mtac", "prototype", "vintage", "apc" }
+	local function isWeaponTool(tool)
+		if not tool then return false end
+		local lower = tool.Name:lower()
+		for _, kw in ipairs(WEAPON_KEYWORDS) do
+			if lower:find(kw, 1, true) then return true end
+		end
+		-- Also check if the tool has a GunFire remote or a "Fire" event (common gun pattern)
+		if tool:FindFirstChild("Fire") or tool:FindFirstChild("GunFire") then return true end
+		if GunFire and tool:IsDescendantOf(LocalPlayer.Character or game) then return true end
+		return false
+	end
+	trackConnection(RunService.Heartbeat:Connect(function()
+		if _unloaded or not Flags.fr_enabled then return end
+		local char = LocalPlayer.Character
+		if not char then return end
+		local tool = char:FindFirstChildOfClass("Tool")
+		if not tool or not isWeaponTool(tool) then return end
+		local interval = 60 / math.max(Flags.fr_rpm or 600, 1)
+		if os.clock() - _frLastFire < interval then return end
+		_frLastFire = os.clock()
+		if type(mouse1press) == "function" and type(mouse1release) == "function" then
+			mouse1press()
+			task.delay(0.03, mouse1release)
+		end
+	end))
+
 	-- Triggerbot
 	local _tbLastFire = 0
 	trackConnection(RunService.Heartbeat:Connect(function()
@@ -3526,21 +3553,6 @@ do
 		end
 	end))
 
-	-- Fire Rate Changer
-	local _frLastShot = 0
-	trackConnection(RunService.Heartbeat:Connect(function()
-		if _unloaded or not Flags.fr_enabled then return end
-		if not UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) then return end
-		local rpm = Flags.fr_rpm or 600
-		local interval = 60 / rpm
-		local now = os.clock()
-		if now - _frLastShot < interval then return end
-		_frLastShot = now
-		if type(mouse1press) == "function" and type(mouse1release) == "function" then
-			pcall(mouse1press)
-			task.defer(pcall, mouse1release)
-		end
-	end))
 end
 
 -- ── Visual: Player ESP (Fixed Line Tracers & Fast Bounding Box), Crosshair ──
@@ -3810,7 +3822,7 @@ do
 	trackConnection(Players.PlayerRemoving:Connect(removeESP))
 end
 
--- Crosshair (Snapline removed)
+-- Crosshair
 do
 	local chGui = New("ScreenGui", {
 		Name = "ProjectApexCH",
@@ -4350,6 +4362,15 @@ do
 		if not root or not hum then return end
 		_flyActive = true
 		hum.PlatformStand = true
+
+		-- Sync yaw/pitch to current camera so W always goes forward
+		local cam = workspace.CurrentCamera
+		if cam then
+			local rx, ry = cam.CFrame:ToEulerAnglesYXZ()
+			_flyYaw = ry
+			_flyPitch = math.clamp(rx, -math.pi / 2 + 0.01, math.pi / 2 - 0.01)
+		end
+
 		_flyBV = Instance.new("BodyVelocity")
 		_flyBV.Velocity = Vector3.zero
 		_flyBV.MaxForce = Vector3.new(1e5, 1e5, 1e5)
@@ -4382,6 +4403,9 @@ do
 			if UserInputService:IsKeyDown(Enum.KeyCode.Q) then move -= Vector3.new(0, 1, 0) end
 			if _flyBV then _flyBV.Velocity = move.Magnitude > 0.001 and move.Unit * speed or Vector3.zero end
 			if _flyBG and _flyBG.Parent and root then _flyBG.CFrame = CFrame.new(root.Position) * CFrame.Angles(0, _flyYaw, 0) end
+			-- Keep camera in sync with fly direction
+			local c = workspace.CurrentCamera
+			if c then c.CFrame = CFrame.new(c.CFrame.Position) * CFrame.Angles(0, _flyYaw, 0) * CFrame.Angles(_flyPitch, 0, 0) end
 		end)
 	end
 
