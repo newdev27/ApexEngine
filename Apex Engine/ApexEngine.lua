@@ -1230,6 +1230,12 @@ task.defer(function()
 	end
 end)
 
+trackConnection(titleApex:GetPropertyChangedSignal("TextBounds"):Connect(function()
+	if titleSub then
+		titleSub.Position = UDim2.fromOffset(sc(10) + titleApex.TextBounds.X, 0)
+	end
+end))
+
 -- Drag Portrait Window
 do
 	local dragging, dragStart, panStart
