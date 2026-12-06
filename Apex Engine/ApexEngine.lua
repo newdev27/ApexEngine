@@ -3333,12 +3333,21 @@ do
 		return false
 	end
 
+	-- Aimbot prediction: camera steering only, no bullet travel time
+	local function predictPosAimbot(partPos, vel, lagCompMs)
+		local pingOk, pingVal = pcall(function() return LocalPlayer:GetNetworkPing() end)
+		local ping = math.min(pingOk and pingVal or 0, 0.1)
+		local extraLag = (tonumber(lagCompMs) or 0) / 1000
+		return partPos + vel * (ping + extraLag)
+	end
+
+	-- Silent Aim prediction: bullet travel + ping + lag comp
 	local function predictPos(partPos, vel, camPos, lagCompMs)
 		local bulletSpeed = Flags.sa_bulletspeed or 2000
 		local dist = (partPos - camPos).Magnitude
 		local travelTime = dist / bulletSpeed
 		local pingOk, pingVal = pcall(function() return LocalPlayer:GetNetworkPing() end)
-		local ping = math.min(pingOk and pingVal or 0, 0.15)
+		local ping = math.min(pingOk and pingVal or 0, 0.1)
 		local extraLag = (tonumber(lagCompMs) or 0) / 1000
 		local speed = vel.Magnitude
 		local speedScale = Flags.sa_lead_accel and math.clamp(1 - (speed / 80), 0, 1) or 1
@@ -3499,7 +3508,7 @@ do
 		if not cam then return end
 		local targetPos = part.Position
 		if Flags.ab_predict then
-			targetPos = predictPos(part.Position, target.root.AssemblyLinearVelocity, cam.CFrame.Position, Flags.ab_lag_comp)
+			targetPos = predictPosAimbot(part.Position, target.root.AssemblyLinearVelocity, Flags.ab_lag_comp)
 		end
 		local sp, onScreen = cam:WorldToViewportPoint(targetPos)
 		if not onScreen or sp.Z <= 0 then return end
